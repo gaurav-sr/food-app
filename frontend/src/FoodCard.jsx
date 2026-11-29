@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Soup } from 'lucide-react';
+import { Button, Card, Form } from 'react-bootstrap';
 import { FOOD_URL, request } from './api';
 import CopyLink, { foodLink } from './CopyLink';
 
@@ -47,7 +48,7 @@ export default function FoodCard({ post, session, onSessionExpired, onOrderPlace
   }
 
   return (
-    <article className="post-card">
+    <Card as="article" className="post-card h-100">
       <div className="post-card-top">
         <span className="dish-icon"><Soup size={21} aria-hidden="true" /></span>
         {post.price != null && <span className="dish-price">{priceFormat.format(post.price)} / order</span>}
@@ -61,32 +62,32 @@ export default function FoodCard({ post, session, onSessionExpired, onOrderPlace
         {post.orderAcceptUntil && <div><dt>Order by</dt><dd><time dateTime={post.orderAcceptUntil}>{dateFormat.format(new Date(post.orderAcceptUntil))}</time></dd></div>}
       </dl>
       <div className="dish-actions">
-        {canOrder && !ownPost && <button className="primary-button" type="button" disabled={ordering}
+        {canOrder && !ownPost && <Button type="button" disabled={ordering}
           aria-expanded={showOrderForm} onClick={() => setShowOrderForm((value) => !value)}>
           {showOrderForm ? 'Cancel' : 'Place order'}
-        </button>}
-        {ownPost && <a className="secondary-button" href="#kitchen">Manage post</a>}
+        </Button>}
+        {ownPost && <Button variant="outline-secondary" href="#kitchen">Manage post</Button>}
         <CopyLink url={foodLink(post.id)} label="Share dish" />
       </div>
-      {canOrder && showOrderForm && <form className="guest-order-form" onSubmit={order}>
+      {canOrder && showOrderForm && <Form className="guest-order-form" onSubmit={order}>
         <label>Mobile number
-          <input type="tel" name="mobileNumber" autoComplete="tel" defaultValue={session?.user.mobileNumber ?? ''} minLength="7" maxLength="32" required />
+          <Form.Control type="tel" name="mobileNumber" autoComplete="tel" defaultValue={session?.user.mobileNumber ?? ''} minLength="7" maxLength="32" required />
         </label>
         <label>Order count
-          <select name="orderCount" value={orderCount} onChange={(event) => setQuantity(Number(event.target.value))}>
+          <Form.Select name="orderCount" value={orderCount} onChange={(event) => setQuantity(Number(event.target.value))}>
             <option value="1">1</option>
             {post.remainingOrders >= 2 && <option value="2">2</option>}
-          </select>
+          </Form.Select>
         </label>
         <div className="order-summary"><span>Total for {orderCount} {orderCount === 1 ? 'order' : 'orders'}</span>
           <strong>{priceFormat.format(post.price * orderCount)}</strong>
         </div>
         <p className="field-hint">The cook will see this number and needs to approve your order.</p>
         {orderError && <p className="dish-feedback action-error" role="alert">{orderError}</p>}
-        <button className="primary-button" type="submit" disabled={ordering}>
+        <Button type="submit" disabled={ordering}>
           {ordering ? 'Sending order…' : 'Request order'}
-        </button>
-      </form>}
-    </article>
+        </Button>
+      </Form>}
+    </Card>
   );
 }

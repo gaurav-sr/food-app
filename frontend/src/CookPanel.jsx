@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Alert, Badge, Button, Card } from 'react-bootstrap';
 import { API_BASE_URL, FOOD_URL, request } from './api';
 import { orderLabels } from './OrderReceipts';
 import CopyLink, { foodLink } from './CopyLink';
@@ -115,7 +116,7 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
           <h1 id="kitchen-title">My kitchen</h1>
           <p>Publish dishes and manage incoming orders.</p>
         </div>
-        <button className="primary-button" type="button" onClick={onPublish}>Post a dish</button>
+        <Button onClick={onPublish}>Post a dish</Button>
       </header>
       {published && posts.some((post) => post.id === published.id && post.status === 'ACTIVE') && (
         <div className="success-banner"><span><strong>{published.foodName}</strong> is posted.</span>
@@ -128,57 +129,57 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
           <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>History</button>
           <button type="button" aria-pressed={tab === 'posts'} onClick={() => setTab('posts')}>My dishes</button>
         </div>
-        <button className="secondary-button" type="button" disabled={loading || busy} onClick={() => {
+        <Button variant="outline-secondary" disabled={loading || busy} onClick={() => {
           setError('');
           setReload((value) => value + 1);
-        }}>Refresh</button>
+        }}>Refresh</Button>
       </div>
-      {error && <p className="notice" role="alert">{error}</p>}
+      {error && <Alert variant="warning">{error}</Alert>}
       {message && <p className="kitchen-message" role="status">{message}</p>}
       {loading && <p role="status">Loading your kitchen…</p>}
       <div className="kitchen-grid">
-        {tab === 'posts' ? <section aria-labelledby="my-posts-title">
+        {tab === 'posts' ? <Card as="section" aria-labelledby="my-posts-title">
           <h2 id="my-posts-title">My dishes</h2>
           {!loading && posts.length === 0 && <p>You haven’t posted a dish yet.</p>}
           {posts.map((post) => (
             <article className="kitchen-item" key={post.id}>
               <div className="kitchen-item-heading">
                 <h4>{post.foodName}</h4>
-                <span className="status-label">{post.status === 'ACTIVE' ? 'Active' : 'Inactive'}</span>
+                <Badge bg="" className="status-label">{post.status === 'ACTIVE' ? 'Active' : 'Inactive'}</Badge>
               </div>
               <p>{post.remainingOrders} of {post.maxOrders} orders remaining</p>
               {deleteId === post.id ? (
                 <>
                   <p>Delete this post permanently?</p>
                   <div className="dish-actions">
-                    <button type="button" className="secondary-button danger-button" disabled={busy || loading}
-                      onClick={() => updateStatus(post.id, 'DELETED', 'Post deleted.', true)}>Confirm delete</button>
-                    <button type="button" className="secondary-button" disabled={busy} onClick={() => setDeleteId(null)}>Cancel</button>
+                    <Button variant="outline-danger" disabled={busy || loading}
+                      onClick={() => updateStatus(post.id, 'DELETED', 'Post deleted.', true)}>Confirm delete</Button>
+                    <Button variant="outline-secondary" disabled={busy} onClick={() => setDeleteId(null)}>Cancel</Button>
                   </div>
                 </>
               ) : (
                 <div className="dish-actions">
-                  <button type="button" className="secondary-button" disabled={busy || loading} onClick={() =>
+                  <Button variant="outline-secondary" disabled={busy || loading} onClick={() =>
                     post.status === 'ACTIVE'
                       ? updateStatus(post.id, 'INACTIVE', 'Post hidden from the community.', true)
                       : updateStatus(post.id, 'ACTIVE', 'Post visible in the community.', true)}>
                     {post.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
-                  </button>
-                  <button type="button" className="secondary-button danger-button" disabled={busy || loading}
-                    onClick={() => setDeleteId(post.id)}>Delete</button>
+                  </Button>
+                  <Button variant="outline-danger" disabled={busy || loading}
+                    onClick={() => setDeleteId(post.id)}>Delete</Button>
                   {post.status === 'ACTIVE' && <CopyLink url={foodLink(post.id)} label="Share dish" />}
                 </div>
               )}
             </article>
           ))}
-        </section> : <section aria-labelledby="cook-orders-title">
+        </Card> : <Card as="section" aria-labelledby="cook-orders-title">
           <h2 id="cook-orders-title">{tab === 'history' ? 'Order history' : 'Incoming orders'}</h2>
           {!loading && visibleOrders.length === 0 && <p>{tab === 'history' ? 'Ready and declined orders will appear here.' : 'No open orders. Orders will appear here when customers place them.'}</p>}
           {visibleOrders.map((order) => (
             <article className="kitchen-item" key={order.id}>
               <div className="kitchen-item-heading">
                 <h4>{postNames.get(order.foodId) || 'Deleted post'}</h4>
-                <span className={`status-label status-${order.status.toLowerCase()}`}>{orderLabels[order.status]}</span>
+                <Badge bg="" className={`status-label status-${order.status.toLowerCase()}`}>{orderLabels[order.status]}</Badge>
               </div>
               <p>{order.orderCount} {order.orderCount === 1 ? 'order' : 'orders'}
                 {order.mobileNumber && <> · <a href={`tel:${order.mobileNumber}`}>{order.mobileNumber}</a></>}
@@ -186,17 +187,17 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
               <p>Order {order.id.slice(0, 8)} · <time dateTime={order.createdAt}>{dateFormat.format(new Date(order.createdAt))}</time></p>
               {orderActions[order.status] && <div className="dish-actions">
                 {orderActions[order.status].map(([status, label]) => (
-                  <button key={status} type="button"
-                    className={status === 'DECLINED' ? 'secondary-button danger-button' : 'primary-button'}
+                  <Button key={status} type="button"
+                    variant={status === 'DECLINED' ? 'outline-danger' : 'primary'}
                     disabled={busy || loading} onClick={() =>
                       updateStatus(order.id, status, `Order updated: ${orderLabels[status]}.`, false)}>
                     {label}
-                  </button>
+                  </Button>
                 ))}
               </div>}
             </article>
           ))}
-        </section>}
+        </Card>}
       </div>
     </section>
   );

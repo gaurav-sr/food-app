@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button, Form } from 'react-bootstrap';
 
 export default function CopyLink({ url, label = 'Copy link' }) {
   const [result, setResult] = useState('');
@@ -13,9 +14,9 @@ export default function CopyLink({ url, label = 'Copy link' }) {
   }
 
   return <div className="copy-link">
-    <button type="button" className="secondary-button" onClick={copy}>{label}</button>
+    <Button variant="outline-secondary" onClick={copy}>{label}</Button>
     {result === 'copied' && <span className="dish-feedback" role="status">Link copied.</span>}
-    {result === 'manual' && <input className="share-input" aria-label={label} value={url}
+    {result === 'manual' && <Form.Control className="share-input" aria-label={label} value={url}
       readOnly onFocus={(event) => event.target.select()} />}
   </div>;
 }

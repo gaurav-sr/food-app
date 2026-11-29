@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button, Card, Form } from 'react-bootstrap';
 import { API_BASE_URL, request } from './api';
 
 export default function Profile({ session, onUpdate, onSessionExpired, onLogout }) {
@@ -35,20 +36,20 @@ export default function Profile({ session, onUpdate, onSessionExpired, onLogout 
   return (
     <section className="page" id="profile" aria-labelledby="profile-title">
       <header className="page-heading"><h1 id="profile-title">My profile</h1></header>
-      <div className="auth-panel">
+      <Card className="auth-panel">
         <p><strong>{user.displayName}</strong><br />{user.mobileNumber}</p>
-        <form onSubmit={saveEmail}>
-          <label htmlFor="profile-email">Email address</label>
-          <input id="profile-email" type="email" autoComplete="email" maxLength="254"
+        <Form onSubmit={saveEmail}>
+          <Form.Label htmlFor="profile-email">Email address</Form.Label>
+          <Form.Control id="profile-email" type="email" autoComplete="email" maxLength="254"
             value={email} onChange={(event) => setEmail(event.target.value)} required />
-          <button className="primary-button" type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving}>
             {saving ? 'Saving…' : user.email ? 'Update email' : 'Add email'}
-          </button>
-        </form>
+          </Button>
+        </Form>
         {error && <p role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
-        <button type="button" className="secondary-button" onClick={onLogout}>Sign out</button>
-      </div>
+        <Button variant="outline-secondary" className="align-self-start" onClick={onLogout}>Sign out</Button>
+      </Card>
     </section>
   );
 }

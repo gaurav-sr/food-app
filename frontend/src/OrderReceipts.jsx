@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Alert, Badge, Button, Card, Col, Row } from 'react-bootstrap';
 import { API_BASE_URL, request } from './api';
 
 export const orderLabels = {
@@ -26,7 +27,10 @@ export default function OrderReceipts({ tokens, accountToken, onSessionExpired, 
       if (accountToken) {
         try {
           const orders = await request(`${API_BASE_URL}/orders/mine`, {
-            token: accountToken, signal: run.signal, fallback: 'Could not load your orders.',
+            token: accountToken,
+            signal: run.signal,
+            fallback: 'Could not load your orders. Try refreshing.',
+            errors: { 404: 'This backend does not have order history. Restart it from the current checkout, then sign in again.' },
           });
           if (!run.signal.aborted) {
             setAccountOrders(orders);
@@ -35,7 +39,7 @@ export default function OrderReceipts({ tokens, accountToken, onSessionExpired, 
         } catch (error) {
           if (!run.signal.aborted) {
             if (error.status === 401) onSessionExpired(accountToken);
-            else setAccountError(error.message);
+            else setAccountError(error instanceof TypeError ? 'Could not reach the backend. Check that it is running, then refresh.' : error.message);
           }
         }
         return;
@@ -72,34 +76,36 @@ export default function OrderReceipts({ tokens, accountToken, onSessionExpired, 
       <header className="page-heading page-heading-actions">
         <div><h1 id="my-orders-title">My orders</h1><p>Check whether the cook has approved your order or it’s ready to collect.</p></div>
         {(accountToken || tokens.length > 0) &&
-        <button className="secondary-button" type="button" onClick={() => setRefresh((value) => value + 1)}>
+        <Button variant="outline-secondary" onClick={() => setRefresh((value) => value + 1)}>
           Refresh status
-        </button>}
+        </Button>}
       </header>
       {justPlaced && <p className="success-banner" role="status">Order sent. Check back here for updates.</p>}
-      {accountError && <p className="notice" role="alert">{accountError}</p>}
+      {accountError && <Alert variant="warning">{accountError}</Alert>}
       {loadingAccount && <p role="status">Loading your orders…</p>}
       {!entries.length && !loadingAccount && !accountError && <div className="empty-state">
         <p>{accountToken ? 'You haven’t placed an order with this account yet.' : 'No orders are saved on this device.'}</p>
-        <a className="primary-button" href={browseLink}>Browse dishes</a>
+        <Button href={browseLink}>Browse dishes</Button>
       </div>}
-      <div className="post-grid">
+      <Row xs={1} sm={2} lg={3} className="g-3">
         {entries.map((receipt) => (
-            <article key={receipt.key} className="kitchen-item receipt-item">
+            <Col key={receipt.key}>
+              <Card as="article" className="receipt-item h-100">
               {receipt?.order ? (
                 <>
                   <div className="kitchen-item-heading">
                     <h3>{receipt.order.foodName}</h3>
-                    <p className={`status-label status-${receipt.order.status.toLowerCase()}`} role="status">
+                    <Badge bg="" className={`status-label status-${receipt.order.status.toLowerCase()}`} role="status">
                       {orderLabels[receipt.order.status]}
-                    </p>
+                    </Badge>
                   </div>
                   <p>Order count: {receipt.order.orderCount}</p>
                 </>
               ) : receipt?.error ? <p role="alert">{receipt.error}</p> : <p role="status">Checking order status…</p>}
-            </article>
+            </Card>
+            </Col>
         ))}
-      </div>
+      </Row>
     </section>
   );
 }

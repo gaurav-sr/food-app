@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChefHat, ChevronDown, ClipboardList, Plus, Soup, UserRound, X } from 'lucide-react';
+import { ChefHat, ChevronDown, ClipboardList, LogOut, Plus, Soup, UserRound } from 'lucide-react';
 
+import { Alert, Button, Col, Container, Form, InputGroup, Modal, Nav, Row } from 'react-bootstrap';
 import { API_BASE_URL, FOOD_URL, request } from './api';
 import CookPanel from './CookPanel';
 import FoodCard from './FoodCard';
@@ -67,7 +68,6 @@ function App() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
   const accountButtonRef = useRef(null);
-  const dialogRef = useRef(null);
   const sessionToken = useRef(session?.token);
 
   function saveSession(currentSession) {
@@ -113,13 +113,8 @@ function App() {
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, [accountMenuOpen]);
 
-  useEffect(() => {
-    if (isFormOpen && session && !dialogRef.current?.open) dialogRef.current?.showModal();
-  }, [isFormOpen, session]);
-
   function closePostForm() {
-    dialogRef.current?.close();
-    setIsFormOpen(false);
+    if (!isSaving) setIsFormOpen(false);
   }
 
   function openPostForm() {
@@ -236,6 +231,7 @@ function App() {
   }
 
   async function handleLogout() {
+    setAccountMenuOpen(false);
     setAuthError('');
     if (session?.token) {
       try {
@@ -285,7 +281,7 @@ function App() {
       if (!sharedFoodId) setPosts((current) => [newPost, ...current]);
       onCookLoaded(session.token, true);
       refreshPosts();
-      closePostForm();
+      setIsFormOpen(false);
       setPublished(newPost);
       window.location.hash = 'kitchen';
     } catch (error) {
@@ -307,7 +303,7 @@ function App() {
   const browseLink = sharedFoodId || linkedTokens ? `${window.location.pathname}#community` : '#community';
 
   return (
-    <main>
+    <Container as="main" className="app-shell">
       <header className="topbar">
         <a className="brand" href={browseLink} aria-label="Good Neighbour home">
           <span className="brand-mark"><Soup size={20} aria-hidden="true" /></span>
@@ -319,7 +315,7 @@ function App() {
               if (event.pointerType === 'mouse') setAccountMenuOpen(true);
             }}
             onPointerLeave={(event) => {
-              if (event.pointerType === 'mouse' && document.activeElement?.id !== 'account-profile-link') {
+              if (event.pointerType === 'mouse' && !document.activeElement?.closest('.account-options')) {
                 setAccountMenuOpen(false);
               }
             }}
@@ -345,17 +341,20 @@ function App() {
                 onClick={() => { accountButtonRef.current?.focus(); setAccountMenuOpen(false); }}>
                 <UserRound size={18} aria-hidden="true" /> Profile
               </a>
+              <button type="button" onClick={handleLogout}>
+                <LogOut size={18} aria-hidden="true" /> Sign out
+              </button>
             </div>
           </div>
         )}
       </header>
 
-      <nav className="app-nav" aria-label="Main navigation">
-        <a href={browseLink} aria-current={view === 'browse' ? 'page' : undefined}><Soup size={20} aria-hidden="true" /> Browse</a>
-        <a href={linkedTokens ? `${window.location.pathname}#my-orders` : '#my-orders'}
-          aria-current={view === 'orders' ? 'page' : undefined}><ClipboardList size={20} aria-hidden="true" /> My orders</a>
-        <a href="#kitchen" aria-current={view === 'kitchen' ? 'page' : undefined}><ChefHat size={20} aria-hidden="true" /> Kitchen</a>
-      </nav>
+      <Nav as="nav" variant="pills" className="app-nav" aria-label="Main navigation">
+        <Nav.Link href={browseLink} aria-current={view === 'browse' ? 'page' : undefined}><Soup size={20} aria-hidden="true" /> Browse</Nav.Link>
+        <Nav.Link href={linkedTokens ? `${window.location.pathname}#my-orders` : '#my-orders'}
+          aria-current={view === 'orders' ? 'page' : undefined}><ClipboardList size={20} aria-hidden="true" /> My orders</Nav.Link>
+        <Nav.Link href="#kitchen" aria-current={view === 'kitchen' ? 'page' : undefined}><ChefHat size={20} aria-hidden="true" /> Kitchen</Nav.Link>
+      </Nav>
 
       {view === 'loading' && <p className="empty-state" role="status">Opening Good Neighbour…</p>}
 
@@ -364,28 +363,30 @@ function App() {
           <h1 id="browse-title">{sharedFoodId ? 'Shared dish' : 'On the table today'}</h1>
           <p>{sharedFoodId ? 'Order directly from the cook.' : 'Find food from local cooks. Order with your mobile number.'}</p>
         </header>
-        {feedError && <div className="notice" role="alert">{feedError} <button onClick={refreshPosts}>Try again</button></div>}
+        {feedError && <Alert variant="warning">{feedError} <Button variant="link" onClick={refreshPosts}>Try again</Button></Alert>}
         {isLoading && visiblePosts.length === 0 ? (
           <p className="empty-state" role="status">Loading dishes…</p>
         ) : feedError ? null : visiblePosts.length === 0 ? (
           <div className="empty-state">
             <p>{sharedFoodId ? 'This dish is closed for orders or sold out.' : 'No dishes are open for orders right now.'}</p>
             {sharedFoodId
-              ? <a className="secondary-button" href={browseLink}>Browse other dishes</a>
-              : <button className="secondary-button" type="button" onClick={refreshPosts}>Refresh dishes</button>}
+              ? <Button variant="outline-secondary" href={browseLink}>Browse other dishes</Button>
+              : <Button variant="outline-secondary" onClick={refreshPosts}>Refresh dishes</Button>}
           </div>
         ) : (
-          <div className="post-grid">
+          <Row xs={1} sm={2} lg={3} className="g-3">
             {visiblePosts.map((post) => (
-              <FoodCard key={`${post.id}:${session?.user.id ?? 'guest'}`} post={post}
+              <Col key={`${post.id}:${session?.user.id ?? 'guest'}`}>
+                <FoodCard post={post}
                 session={session} now={now} onSessionExpired={onSessionExpired} onOrderPlaced={(token) => {
                   rememberOrder(token);
                   setNewReceipt(token);
                   refreshPosts();
                   window.location.hash = 'my-orders';
                 }} />
+              </Col>
             ))}
-          </div>
+          </Row>
         )}
       </section>}
 
@@ -404,26 +405,26 @@ function App() {
               <button type="button" aria-pressed={!isRegistering} onClick={() => { setIsRegistering(false); setAuthError(''); }}>Sign in</button>
               <button type="button" aria-pressed={isRegistering} onClick={() => { setIsRegistering(true); setAuthError(''); }}>Create account</button>
             </div>
-            <form onSubmit={handleAuthentication}>
+            <Form onSubmit={handleAuthentication}>
               {isRegistering && <>
-                <label htmlFor="displayName">Your name</label>
-                <input id="displayName" name="displayName" maxLength="70" autoComplete="name" required />
+                <Form.Label htmlFor="displayName">Your name</Form.Label>
+                <Form.Control id="displayName" name="displayName" maxLength="70" autoComplete="name" required />
               </>}
-              <label htmlFor="mobileNumber">Mobile number</label>
-              <input id="mobileNumber" name="mobileNumber" type="tel" minLength="7" maxLength="32" autoComplete="username" required />
-              <label htmlFor="password">Password</label>
-              <div className="password-field">
-                <input id="password" name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="72"
+              <Form.Label htmlFor="mobileNumber">Mobile number</Form.Label>
+              <Form.Control id="mobileNumber" name="mobileNumber" type="tel" minLength="7" maxLength="32" autoComplete="username" required />
+              <Form.Label htmlFor="password">Password</Form.Label>
+              <InputGroup>
+                <Form.Control id="password" name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="72"
                   autoComplete={isRegistering ? 'new-password' : 'current-password'} required />
-                <button type="button" onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button>
-              </div>
+                <Button variant="outline-secondary" onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</Button>
+              </InputGroup>
               {isRegistering && <p className="field-hint">Use at least 8 characters.</p>}
-              <label className="remember-session"><input type="checkbox" name="remember" /> Keep me signed in on this device</label>
+              <Form.Check id="remember-session" className="remember-session" name="remember" label="Keep me signed in on this device" />
               {authError && <p className="form-error" role="alert">{authError}</p>}
-              <button className="primary-button submit-button" type="submit" disabled={isAuthenticating}>
+              <Button className="w-100" type="submit" disabled={isAuthenticating}>
                 {isAuthenticating ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'}
-              </button>
-            </form>
+              </Button>
+            </Form>
           </section>
         </section>
       )}
@@ -438,52 +439,47 @@ function App() {
             onSessionExpired={onSessionExpired} onUpdate={(token, user) => {
               if (sessionToken.current === token) saveSession({ ...session, user });
             }} />
-        : <div className="empty-state"><p>Sign in to manage your profile.</p><a className="primary-button" href="#kitchen">Sign in</a></div>)}
+        : <div className="empty-state"><p>Sign in to manage your profile.</p><Button href="#kitchen">Sign in</Button></div>)}
 
-      {isFormOpen && session && (
-        <dialog ref={dialogRef} className="post-modal" aria-labelledby="modal-title" onCancel={(event) => {
-          event.preventDefault();
-          if (!isSaving) closePostForm();
-        }}>
-          <div className="modal-heading">
-            <h2 id="modal-title">Post a dish</h2>
-            <button type="button" className="close-button" aria-label="Close" disabled={isSaving} onClick={closePostForm}>
-              <X size={22} aria-hidden="true" />
-            </button>
-          </div>
-          <form onSubmit={handleSubmit}>
-              <label htmlFor="foodName">Dish name</label>
-              <input id="foodName" name="foodName" maxLength="100" placeholder="e.g. Sunday tomato soup" required autoFocus />
-              <label htmlFor="description">Description (optional)</label>
-              <textarea id="description" name="description" maxLength="500" placeholder="Ingredients or pickup details" rows="3" />
-              <div className="post-field-grid">
-                <div>
-                  <label htmlFor="servingsPerOrder">Servings per order</label>
-                  <input id="servingsPerOrder" name="servingsPerOrder" type="number" defaultValue="1" min="1" max="1000" required />
-                </div>
-                <div>
-                  <label htmlFor="maxOrders">Max orders</label>
-                  <input id="maxOrders" name="maxOrders" type="number" min="1" max="1000" placeholder="8" required />
-                </div>
-                <div>
-                  <label htmlFor="cutoffDate">Order cutoff date</label>
-                  <input id="cutoffDate" name="cutoffDate" type="date" defaultValue={cutoffDefaults.date} required />
-                </div>
-                <div>
-                  <label htmlFor="cutoffTime">Order cutoff time (local)</label>
-                  <input id="cutoffTime" name="cutoffTime" type="time" defaultValue={cutoffDefaults.time} required />
-                </div>
-                <div>
-                  <label htmlFor="price">Price per order (€)</label>
-                  <input id="price" name="price" type="number" min="0" max="9999999.99" step="0.01" placeholder="3.50" required />
-                </div>
-              </div>
-              {postError && <p className="form-error" role="alert">{postError}</p>}
-              <button className="primary-button submit-button" type="submit" disabled={isSaving}>{isSaving ? 'Posting…' : <><Plus size={17} /> Post for friends</>}</button>
-          </form>
-        </dialog>
-      )}
-    </main>
+      <Modal show={isFormOpen && Boolean(session)} onHide={closePostForm} centered scrollable fullscreen="sm-down"
+        backdrop={isSaving ? 'static' : true} keyboard={!isSaving} aria-labelledby="modal-title">
+        <Modal.Header closeButton={!isSaving}>
+          <Modal.Title as="h2" id="modal-title">Post a dish</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Form onSubmit={handleSubmit}>
+            <Form.Label htmlFor="foodName">Dish name</Form.Label>
+            <Form.Control id="foodName" name="foodName" maxLength="100" placeholder="e.g. Sunday tomato soup" required autoFocus />
+            <Form.Label htmlFor="description">Description (optional)</Form.Label>
+            <Form.Control as="textarea" id="description" name="description" maxLength="500" placeholder="Ingredients or pickup details" rows="3" />
+            <Row xs={1} sm={2} className="g-3 my-1">
+              <Col>
+                <Form.Label htmlFor="servingsPerOrder">Servings per order</Form.Label>
+                <Form.Control id="servingsPerOrder" name="servingsPerOrder" type="number" defaultValue="1" min="1" max="1000" required />
+              </Col>
+              <Col>
+                <Form.Label htmlFor="maxOrders">Max orders</Form.Label>
+                <Form.Control id="maxOrders" name="maxOrders" type="number" min="1" max="1000" placeholder="8" required />
+              </Col>
+              <Col>
+                <Form.Label htmlFor="cutoffDate">Order cutoff date</Form.Label>
+                <Form.Control id="cutoffDate" name="cutoffDate" type="date" defaultValue={cutoffDefaults.date} required />
+              </Col>
+              <Col>
+                <Form.Label htmlFor="cutoffTime">Order cutoff time (local)</Form.Label>
+                <Form.Control id="cutoffTime" name="cutoffTime" type="time" defaultValue={cutoffDefaults.time} required />
+              </Col>
+              <Col>
+                <Form.Label htmlFor="price">Price per order (€)</Form.Label>
+                <Form.Control id="price" name="price" type="number" min="0" max="9999999.99" step="0.01" placeholder="3.50" required />
+              </Col>
+            </Row>
+            {postError && <p className="form-error" role="alert">{postError}</p>}
+            <Button className="w-100" type="submit" disabled={isSaving}>{isSaving ? 'Posting…' : <><Plus size={17} /> Post for friends</>}</Button>
+          </Form>
+        </Modal.Body>
+      </Modal>
+    </Container>
   );
 }
 

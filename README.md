@@ -20,6 +20,8 @@ The API runs at `http://localhost:8080`. SQLite creates `backend/foodshare.db` a
 
 ## Run the frontend
 
+The React frontend uses React Bootstrap and Bootstrap’s responsive grid.
+
 ```sh
 cd frontend
 npm install
