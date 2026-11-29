@@ -34,7 +34,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/food-posts").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/food-posts/mine").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/food-posts", "/api/food-posts/{id}").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new BearerTokenAuthenticationFilter(tokenService),
                         UsernamePasswordAuthenticationFilter.class)
@@ -45,7 +46,7 @@ public class SecurityConfig {
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of("http://localhost:5173"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

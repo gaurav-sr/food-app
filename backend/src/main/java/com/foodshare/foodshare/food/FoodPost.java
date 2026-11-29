@@ -1,5 +1,6 @@
 package com.foodshare.foodshare.food;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -10,6 +11,11 @@ public record FoodPost(
         int servings,
         UUID ownerId,
         String ownerName,
-        Instant createdAt
+        Instant createdAt,
+        Integer servingsPerOrder,
+        Instant orderAcceptUntil,
+        BigDecimal price,
+        String url,
+        FoodPostStatus status
 ) {
 }

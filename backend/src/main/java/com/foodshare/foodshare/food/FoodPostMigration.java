@@ -1,0 +1,40 @@
+package com.foodshare.foodshare.food;
+
+import jakarta.annotation.PostConstruct;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.List;
+
+@Component
+@DependsOnDatabaseInitialization
+class FoodPostMigration {
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transaction;
+
+    FoodPostMigration(JdbcTemplate jdbc, TransactionTemplate transaction) {
+        this.jdbc = jdbc;
+        this.transaction = transaction;
+    }
+
+    @PostConstruct
+    void migrate() {
+        transaction.executeWithoutResult(ignored -> {
+            List<String> columns = jdbc.query("PRAGMA table_info(food_posts)",
+                    (row, index) -> row.getString("name"));
+            if (!columns.contains("servings_per_order")) {
+                jdbc.execute("ALTER TABLE food_posts ADD COLUMN servings_per_order INTEGER");
+                jdbc.execute("ALTER TABLE food_posts ADD COLUMN order_accept_until INTEGER");
+                jdbc.execute("ALTER TABLE food_posts ADD COLUMN price_cents INTEGER");
+                jdbc.execute("ALTER TABLE food_posts ADD COLUMN url TEXT");
+                jdbc.execute("""
+                        ALTER TABLE food_posts ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE'
+                        CHECK (status IN ('ACTIVE', 'INACTIVE', 'DELETED'))
+                        """);
+                jdbc.update("UPDATE food_posts SET url = '/api/food-posts/' || id");
+            }
+        });
+    }
+}

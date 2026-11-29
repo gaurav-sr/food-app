@@ -17,3 +17,13 @@ CREATE TABLE IF NOT EXISTS food_posts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_food_posts_created_at ON food_posts(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS food_orders (
+    id TEXT PRIMARY KEY,
+    food_id TEXT NOT NULL REFERENCES food_posts(id),
+    customer_id TEXT NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'APPROVED', 'DECLINED', 'IN_PROGRESS', 'READY')),
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_food_orders_food_customer ON food_orders(food_id, customer_id);
