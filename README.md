@@ -30,6 +30,8 @@ Open the Vite URL (normally `http://localhost:5173`). To use a different API bas
 
 ## API
 
+Run the [Postman demo](postman/README.md) to try the API from registration through order readiness.
+
 - `GET /api/food-posts` lists active posts, newest first.
 - `POST /api/food-posts` creates an active post and returns its persisted relative `url`. Send `foodName`, `servingsPerOrder` (1–1000), `orderAcceptUntil` (a future ISO 8601 timestamp with an offset), and `price` (a nonnegative decimal with up to two decimal places). Optional fields are `description` (up to 500 characters) and `servings` (total servings to display, defaults to `servingsPerOrder`).
 - `GET /api/food-posts/{id}` is the public share URL for an active post. Resolve it against the API origin.

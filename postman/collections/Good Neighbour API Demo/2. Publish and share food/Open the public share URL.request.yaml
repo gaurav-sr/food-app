@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}{{foodUrl}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        const food = pm.response.json();
+        pm.test("Shared dish has the saved order details", () => {
+          pm.expect(food.id).to.eql(pm.collectionVariables.get("foodId"));
+          pm.expect(food.foodName).to.eql("Tomato soup");
+          pm.expect(food.description).to.eql("Slow-cooked tomatoes and basil");
+          pm.expect(food.servingsPerOrder).to.eql(2);
+          pm.expect(Date.parse(food.orderAcceptUntil)).to.eql(Date.parse(pm.collectionVariables.get("orderAcceptUntil")));
+          pm.expect(food.price).to.eql(3.5);
+        });
+      }
+    language: text/javascript
+order: 3000

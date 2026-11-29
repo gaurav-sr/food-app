@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{cookToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        pm.test("Token belongs to the demo cook", () => {
+          pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get("cookId"));
+        });
+      }
+    language: text/javascript
+order: 4000

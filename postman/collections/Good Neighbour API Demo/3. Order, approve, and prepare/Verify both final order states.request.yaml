@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/cook/orders"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{cookToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        const orders = pm.response.json();
+        pm.test("The cook sees one ready order and one declined order", () => {
+          pm.expect(orders).to.have.lengthOf(2);
+          const byId = Object.fromEntries(orders.map(order => [order.id, order.status]));
+          pm.expect(byId[pm.collectionVariables.get("firstOrderId")]).to.eql("READY");
+          pm.expect(byId[pm.collectionVariables.get("secondOrderId")]).to.eql("DECLINED");
+        });
+      }
+    language: text/javascript
+order: 11000

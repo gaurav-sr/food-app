@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{cookEmail}}",
+      "password": "{{demoPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        const account = pm.response.json();
+        pm.test("Login resolves the registered cook", () => {
+          pm.expect(account.user.id).to.eql(pm.collectionVariables.get("cookId"));
+          pm.expect(account.token).to.be.a("string").and.not.empty;
+        });
+        pm.collectionVariables.set("cookToken", account.token);
+      }
+    language: text/javascript
+order: 3000

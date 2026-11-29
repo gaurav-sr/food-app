@@ -1,0 +1,31 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "displayName": "Postman Demo Customer",
+      "email": "{{customerEmail}}",
+      "password": "{{demoPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      if (pm.response.code === 201) {
+        const account = pm.response.json();
+        pm.test("Registration returns a user and token", () => {
+          pm.expect(account.user.email).to.eql(pm.collectionVariables.get("customerEmail"));
+          pm.expect(account.user.id).to.be.a("string").and.not.empty;
+          pm.expect(account.token).to.be.a("string").and.not.empty;
+        });
+        pm.collectionVariables.set("customerToken", account.token);
+        pm.collectionVariables.set("customerId", account.user.id);
+      }
+    language: text/javascript
+order: 2000

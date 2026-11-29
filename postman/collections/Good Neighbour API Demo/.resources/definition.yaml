@@ -1,0 +1,5 @@
+$kind: collection
+description: Run in order against a local or test database. Each run creates two unique demo accounts, one dish and two orders. The last folder soft-deletes the dish and signs out.
+variables:
+  baseUrl: http://localhost:8080
+  demoPassword: postman-demo-only-2026

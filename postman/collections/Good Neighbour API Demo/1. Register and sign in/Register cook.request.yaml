@@ -1,0 +1,40 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "displayName": "Postman Demo Cook",
+      "email": "{{cookEmail}}",
+      "password": "{{demoPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const runId = pm.variables.replaceIn("{{$guid}}");
+      for (const key of ["cookToken", "customerToken", "cookId", "customerId", "foodUrl", "foodId", "firstOrderId", "secondOrderId", "orderAcceptUntil"]) {
+        pm.collectionVariables.unset(key);
+      }
+      pm.collectionVariables.set("cookEmail", "cook-" + runId + "@example.com");
+      pm.collectionVariables.set("customerEmail", "customer-" + runId + "@example.com");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      if (pm.response.code === 201) {
+        const account = pm.response.json();
+        pm.test("Registration returns a user and token", () => {
+          pm.expect(account.user.email).to.eql(pm.collectionVariables.get("cookEmail"));
+          pm.expect(account.user.id).to.be.a("string").and.not.empty;
+          pm.expect(account.token).to.be.a("string").and.not.empty;
+        });
+        pm.collectionVariables.set("cookToken", account.token);
+        pm.collectionVariables.set("cookId", account.user.id);
+      }
+    language: text/javascript
+order: 1000

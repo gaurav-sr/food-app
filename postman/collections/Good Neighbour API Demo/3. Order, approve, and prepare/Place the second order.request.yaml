@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}{{foodUrl}}/orders"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{customerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", () => pm.response.to.have.status(201));
+      if (pm.response.code === 201) {
+        const order = pm.response.json();
+        pm.test("Order is pending for the demo customer and dish", () => {
+          pm.expect(order.status).to.eql("PENDING");
+          pm.expect(order.foodId).to.eql(pm.collectionVariables.get("foodId"));
+          pm.expect(order.customerId).to.eql(pm.collectionVariables.get("customerId"));
+          pm.expect(order.id).to.be.a("string").and.not.empty;
+        });
+        pm.collectionVariables.set("secondOrderId", order.id);
+      }
+    language: text/javascript
+order: 3000
