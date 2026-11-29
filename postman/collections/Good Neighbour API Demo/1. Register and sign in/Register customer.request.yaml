@@ -8,7 +8,7 @@ body:
   content: |-
     {
       "displayName": "Postman Demo Customer",
-      "email": "{{customerEmail}}",
+      "mobileNumber": "{{customerMobile}}",
       "password": "{{demoPassword}}"
     }
 auth:
@@ -20,7 +20,7 @@ scripts:
       if (pm.response.code === 201) {
         const account = pm.response.json();
         pm.test("Registration returns a user and token", () => {
-          pm.expect(account.user.email).to.eql(pm.collectionVariables.get("customerEmail"));
+          pm.expect(account.user.mobileNumber).to.eql(pm.collectionVariables.get("customerMobile"));
           pm.expect(account.user.id).to.be.a("string").and.not.empty;
           pm.expect(account.token).to.be.a("string").and.not.empty;
         });

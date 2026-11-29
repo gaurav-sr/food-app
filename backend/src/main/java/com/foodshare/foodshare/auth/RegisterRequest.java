@@ -1,12 +1,13 @@
 package com.foodshare.foodshare.auth;
 
-import jakarta.validation.constraints.Email;
+import com.foodshare.foodshare.contact.MobileNumbers;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
         @NotBlank @Size(max = 70) String displayName,
-        @NotBlank @Email @Size(max = 254) String email,
+        @NotBlank @Pattern(regexp = MobileNumbers.FORMAT) String mobileNumber,
         @NotBlank @Size(min = 8, max = 72) String password
 ) {
 }

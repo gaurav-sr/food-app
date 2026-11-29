@@ -38,6 +38,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/food-posts/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/food-posts", "/api/food-posts/{id}").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/food-posts/{id}/guest-orders").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/orders/track/{token}").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new BearerTokenAuthenticationFilter(tokenService),
                         UsernamePasswordAuthenticationFilter.class)

@@ -8,7 +8,7 @@ body:
   content: |-
     {
       "displayName": "Postman Demo Cook",
-      "email": "{{cookEmail}}",
+      "mobileNumber": "{{cookMobile}}",
       "password": "{{demoPassword}}"
     }
 auth:
@@ -16,12 +16,12 @@ auth:
 scripts:
   - type: beforeRequest
     code: |-
-      const runId = pm.variables.replaceIn("{{$guid}}");
+      const runId = String(Date.now());
       for (const key of ["cookToken", "customerToken", "cookId", "customerId", "foodUrl", "foodId", "firstOrderId", "secondOrderId", "orderAcceptUntil"]) {
         pm.collectionVariables.unset(key);
       }
-      pm.collectionVariables.set("cookEmail", "cook-" + runId + "@example.com");
-      pm.collectionVariables.set("customerEmail", "customer-" + runId + "@example.com");
+      pm.collectionVariables.set("cookMobile", "1" + runId);
+      pm.collectionVariables.set("customerMobile", "2" + runId);
     language: text/javascript
   - type: afterResponse
     code: |-
@@ -29,7 +29,7 @@ scripts:
       if (pm.response.code === 201) {
         const account = pm.response.json();
         pm.test("Registration returns a user and token", () => {
-          pm.expect(account.user.email).to.eql(pm.collectionVariables.get("cookEmail"));
+          pm.expect(account.user.mobileNumber).to.eql(pm.collectionVariables.get("cookMobile"));
           pm.expect(account.user.id).to.be.a("string").and.not.empty;
           pm.expect(account.token).to.be.a("string").and.not.empty;
         });

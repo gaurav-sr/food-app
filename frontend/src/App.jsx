@@ -1,54 +1,172 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUpRight, ChefHat, Heart, LogOut, Plus, Soup, Users, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChefHat, ClipboardList, Plus, Soup, UserRound, X } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080/api/food-posts';
-const API_BASE_URL = API_URL.replace(/\/food-posts\/?$/, '');
+import { API_BASE_URL, FOOD_URL, request } from './api';
+import CookPanel from './CookPanel';
+import FoodCard from './FoodCard';
+import OrderReceipts from './OrderReceipts';
+import Profile from './Profile';
+
 const AUTH_URL = `${API_BASE_URL}/auth`;
+const EMPTY_TOKENS = [];
+const views = { '#community': 'browse', '#my-orders': 'orders', '#kitchen': 'kitchen', '#profile': 'profile' };
+
+function readView() {
+  return views[window.location.hash] ?? null;
+}
 
 function readSession() {
   try {
-    return JSON.parse(sessionStorage.getItem('foodshare-session') ?? 'null');
+    return JSON.parse(sessionStorage.getItem('foodshare-session') ?? localStorage.getItem('foodshare-session') ?? 'null');
   } catch {
     return null;
   }
 }
 
-async function responseMessage(response, fallback) {
+function defaultCutoff() {
+  const future = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const local = new Date(future.getTime() - future.getTimezoneOffset() * 60 * 1000).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}
+
+function readTrackingTokens() {
   try {
-    const body = await response.json();
-    return body.detail || body.message || fallback;
+    const stored = JSON.parse(localStorage.getItem('foodshare-order-receipts') ?? '{}');
+    return stored && typeof stored === 'object' ? stored : {};
   } catch {
-    return fallback;
+    return {};
   }
 }
 
 function App() {
   const [session, setSession] = useState(readSession);
   const [authReady, setAuthReady] = useState(false);
+  const [selectedView, setSelectedView] = useState(readView);
   const [posts, setPosts] = useState([]);
+  const [sharedFoodId] = useState(() => new URLSearchParams(window.location.search).get('food'));
+  const [linkedTokens] = useState(() => {
+    const token = new URLSearchParams(window.location.search).get('order');
+    return token ? [token] : null;
+  });
+  const [trackingTokens, setTrackingTokens] = useState(readTrackingTokens);
+  const [cookProfile, setCookProfile] = useState(null);
+  const [cutoffDefaults, setCutoffDefaults] = useState(defaultCutoff);
+  const [revision, setRevision] = useState(0);
+  const [now, setNow] = useState(Date.now);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [feedError, setFeedError] = useState('');
+  const [postError, setPostError] = useState('');
   const [authError, setAuthError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [newReceipt, setNewReceipt] = useState(null);
+  const [published, setPublished] = useState(null);
+  const dialogRef = useRef(null);
+  const sessionToken = useRef(session?.token);
 
-  async function loadPosts() {
-    setError('');
-    try {
-      const response = await fetch(API_URL);
-      if (!response.ok) throw new Error('Could not load the community table.');
-      setPosts(await response.json());
-    } catch {
-      setError('We couldn’t reach the kitchen. Check that the API is running, then try again.');
-    } finally {
-      setIsLoading(false);
+  function saveSession(currentSession) {
+    sessionToken.current = currentSession?.token;
+    sessionStorage.removeItem('foodshare-session');
+    localStorage.removeItem('foodshare-session');
+    if (currentSession) {
+      const storage = currentSession.remember ? localStorage : sessionStorage;
+      storage.setItem('foodshare-session', JSON.stringify(currentSession));
     }
+    setSession(currentSession);
+  }
+
+  const onSessionExpired = useCallback((token) => {
+    if (sessionToken.current !== token) return;
+    saveSession(null);
+    setIsFormOpen(false);
+    setAuthError('Your session has expired. Please sign in again.');
+    window.location.hash = 'kitchen';
+  }, []);
+
+  function refreshPosts() {
+    setRevision((value) => value + 1);
   }
 
   useEffect(() => {
-    loadPosts();
+    function handleHashChange() {
+      setSelectedView(readView());
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (isFormOpen && session && !dialogRef.current?.open) dialogRef.current?.showModal();
+  }, [isFormOpen, session]);
+
+  function closePostForm() {
+    dialogRef.current?.close();
+    setIsFormOpen(false);
+  }
+
+  function openPostForm() {
+    setCutoffDefaults(defaultCutoff());
+    setPostError('');
+    setIsFormOpen(true);
+  }
+
+  const onCookLoaded = useCallback((token, isCook) => {
+    if (sessionToken.current === token) {
+      setCookProfile((current) => ({ token, isCook: isCook ?? (current?.token === token && current.isCook) }));
+    }
+  }, []);
+
+  const receiptScope = session?.user.id ?? 'guest';
+  function rememberOrder(token) {
+    setTrackingTokens((current) => ({
+      ...current,
+      [receiptScope]: [...new Set([token, ...(current[receiptScope] ?? [])])],
+    }));
+  }
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('foodshare-order-receipts', JSON.stringify(trackingTokens));
+    } catch {
+      // The tracking link remains available in the order confirmation.
+    }
+  }, [trackingTokens]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setFeedError('');
+    setIsLoading(true);
+    const url = sharedFoodId ? `${FOOD_URL}/${encodeURIComponent(sharedFoodId)}` : FOOD_URL;
+    request(url, {
+      signal: controller.signal,
+      fallback: 'Could not load dishes. Check that the API is running and try again.',
+      errors: sharedFoodId ? { 400: 'This share link is invalid.', 404: 'This dish is no longer available.' } : {},
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) setPosts(sharedFoodId ? [result] : result);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setPosts([]);
+          setFeedError(error instanceof TypeError ? 'Could not reach the API. Try again.' : error.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, [sharedFoodId, revision]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
     if (!session?.token) {
       setAuthReady(true);
       return;
@@ -59,12 +177,10 @@ function App() {
         if (!response.ok) throw new Error('Your session has expired. Please sign in again.');
         const user = await response.json();
         const currentSession = { ...session, user };
-        sessionStorage.setItem('foodshare-session', JSON.stringify(currentSession));
-        setSession(currentSession);
+        saveSession(currentSession);
       })
       .catch(() => {
-        sessionStorage.removeItem('foodshare-session');
-        setSession(null);
+        saveSession(null);
       })
       .finally(() => setAuthReady(true));
   }, []);
@@ -73,7 +189,7 @@ function App() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const payload = {
-      email: form.get('email'),
+      mobileNumber: form.get('mobileNumber').trim(),
       password: form.get('password'),
     };
     if (isRegistering) payload.displayName = form.get('displayName');
@@ -81,19 +197,23 @@ function App() {
     setIsAuthenticating(true);
     setAuthError('');
     try {
-      const response = await fetch(`${AUTH_URL}/${isRegistering ? 'register' : 'login'}`, {
+      const authenticatedSession = await request(`${AUTH_URL}/${isRegistering ? 'register' : 'login'}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: payload,
+        fallback: isRegistering ? 'Could not create your account. Try again.' : 'Could not sign in. Try again.',
+        errors: {
+          400: 'Check the mobile number and password.',
+          401: 'The mobile number or password is incorrect.',
+          409: 'An account already uses that mobile number. Sign in instead.',
+        },
       });
-      if (!response.ok) {
-        throw new Error(await responseMessage(response,
-          isRegistering ? 'We couldn’t create your account.' : 'We couldn’t sign you in.'));
-      }
-      const authenticatedSession = await response.json();
-      sessionStorage.setItem('foodshare-session', JSON.stringify(authenticatedSession));
-      setSession(authenticatedSession);
+      saveSession({ ...authenticatedSession, remember: form.get('remember') === 'on' });
       setAuthError('');
+      if (isRegistering) window.location.hash = 'kitchen';
+      else {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        setSelectedView(null);
+      }
     } catch (authenticationError) {
       setAuthError(authenticationError.message || 'Please try again.');
     } finally {
@@ -102,6 +222,7 @@ function App() {
   }
 
   async function handleLogout() {
+    setAuthError('');
     if (session?.token) {
       try {
         await fetch(`${AUTH_URL}/logout`, {
@@ -109,191 +230,216 @@ function App() {
           headers: { Authorization: `Bearer ${session.token}` },
         });
       } catch {
-        setError('Could not contact the server to end your session. Your local session was cleared.');
+        setAuthError('Could not contact the server to end your session. Your local session was cleared.');
       }
     }
-    sessionStorage.removeItem('foodshare-session');
-    setSession(null);
-    setAuthError('');
+    saveSession(null);
+    setIsFormOpen(false);
+    setPublished(null);
+    setNewReceipt(null);
+    window.location.hash = 'community';
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
+    const form = new FormData(event.currentTarget);
+    const cutoff = new Date(`${form.get('cutoffDate')}T${form.get('cutoffTime')}`);
+    const servingsPerOrder = Number(form.get('servingsPerOrder'));
+    const maxOrders = Number(form.get('maxOrders'));
+    if (Number.isNaN(cutoff.getTime()) || cutoff.getTime() <= Date.now()) {
+      setPostError('Choose an order cutoff in the future.');
+      return;
+    }
+
     setIsSaving(true);
-    setError('');
+    setPostError('');
     try {
-      const response = await fetch(API_URL, {
+      const newPost = await request(FOOD_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session.token}`,
+        token: session.token,
+        body: {
+          foodName: form.get('foodName').trim(),
+          description: form.get('description').trim(),
+          servingsPerOrder,
+          maxOrders,
+          orderAcceptUntil: cutoff.toISOString(),
+          price: Number(form.get('price')),
         },
-        body: JSON.stringify({
-          foodName: form.get('foodName'),
-          description: form.get('description'),
-          servings: Number(form.get('servings')),
-        }),
+        fallback: 'Could not publish your dish. Check the details and try again.',
+        errors: { 400: 'Check the dish details, price, and order cutoff and try again.' },
       });
-      if (response.status === 401) {
-        sessionStorage.removeItem('foodshare-session');
-        setSession(null);
-        throw new Error('Your session has expired. Please sign in again before sharing food.');
-      }
-      if (!response.ok) {
-        throw new Error(await responseMessage(response, 'Your post couldn’t be shared. Please try again.'));
-      }
-      const newPost = await response.json();
-      setPosts((current) => [newPost, ...current]);
-      formElement.reset();
-      setIsFormOpen(false);
-    } catch (submitError) {
-      setError(submitError.message || 'Your post couldn’t be shared. Please try again.');
+      if (!sharedFoodId) setPosts((current) => [newPost, ...current]);
+      onCookLoaded(session.token, true);
+      refreshPosts();
+      closePostForm();
+      setPublished(newPost);
+      window.location.hash = 'kitchen';
+    } catch (error) {
+      if (error.status === 401) onSessionExpired(session.token);
+      else setPostError(error.message);
     } finally {
       setIsSaving(false);
     }
   }
 
+  const cookLoading = session && cookProfile?.token !== session.token;
+  const isCook = Boolean(session && !cookLoading && cookProfile?.isCook);
+  const defaultView = linkedTokens ? 'orders' : sharedFoodId ? 'browse' : isCook ? 'kitchen' : session ? 'orders' : 'browse';
+  const view = selectedView ?? (cookLoading && !sharedFoodId && !linkedTokens ? 'loading' : defaultView);
+  const visiblePosts = posts.filter((post) => post.status === 'ACTIVE'
+    && post.remainingOrders > 0 && post.orderAcceptUntil && Date.parse(post.orderAcceptUntil) > now);
+  const savedTokens = trackingTokens[receiptScope] ?? EMPTY_TOKENS;
+  const receiptTokens = linkedTokens && !newReceipt ? linkedTokens : savedTokens;
+  const browseLink = sharedFoodId || linkedTokens ? `${window.location.pathname}#community` : '#community';
+
   return (
     <main>
       <header className="topbar">
-        <a className="brand" href="#" aria-label="Good Neighbour home">
-          <span className="brand-mark"><Soup size={20} strokeWidth={2.2} /></span>
-          <span>good neighbour<span className="brand-dot">.</span></span>
+        <a className="brand" href={browseLink} aria-label="Good Neighbour home">
+          <span className="brand-mark"><Soup size={20} aria-hidden="true" /></span>
+          <span>Good Neighbour</span>
         </a>
-        <div className="topbar-actions">
-          <a className="top-link" href="#community">The community <ArrowUpRight size={15} /></a>
-          {authReady && session && (
-            <div className="account-chip">
-              <span className="account-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
-              <span className="account-name">{session.user.displayName}</span>
-              <button className="logout-button" onClick={handleLogout} aria-label="Log out" title="Log out"><LogOut size={15} /></button>
-            </div>
-          )}
-        </div>
+        {session && <a className="top-account" href="#profile">
+          <span className="account-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
+          <span>{session.user.displayName}</span>
+        </a>}
       </header>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow"><span className="eyebrow-line" /> A LITTLE MORE ROOM AT THE TABLE</p>
-          <h1>Good food<br />is better <em>shared.</em></h1>
-          <p className="hero-intro">Making something lovely today? Let a neighbour have a plate. Share what’s cooking and how many servings you have to spare.</p>
-          {session ? (
-            <>
-              <button className="primary-button" onClick={() => setIsFormOpen(true)}>
-                <Plus size={17} /> Share what you’re making
-              </button>
-              <div className="hero-note"><span className="note-dot" /> Signed in as {session.user.displayName}</div>
-            </>
-          ) : (
-            <div className="hero-note"><span className="note-dot" /> Sign in to share a dish with your neighbours.</div>
-          )}
-        </div>
-        {!authReady || session ? (
-          <div className="hero-art" aria-label="Illustration of a shared meal">
-            <div className="art-sun" />
-            <div className="art-plant plant-left"><i /><i /><i /><b /></div>
-            <div className="art-plant plant-right"><i /><i /><i /><b /></div>
-            <div className="table-shadow" />
-            <div className="plate plate-back"><span /></div>
-            <div className="plate plate-front">
-              <span className="plate-rim"><span className="food food-one" /><span className="food food-two" /><span className="food food-three" /><span className="food food-four" /><span className="herb herb-one" /><span className="herb herb-two" /><span className="herb herb-three" /></span>
-            </div>
-            <div className="art-card"><span className="card-spark">✳</span><span>made with<br /><strong>a little extra love</strong></span></div>
-            <div className="art-label"><span className="label-dot" /> MADE TO SHARE</div>
-          </div>
-        ) : (
-          <section className="auth-panel" aria-labelledby="auth-title">
-            <div className="auth-heading">
-              <p className="eyebrow"><span className="eyebrow-line" /> YOUR PLACE AT THE TABLE</p>
-              <h2 id="auth-title">{isRegistering ? 'Join the neighbourhood.' : 'Welcome back.'}</h2>
-              <p>{isRegistering ? 'Create an account to share what you’re cooking.' : 'Sign in to share a meal with your neighbours.'}</p>
-            </div>
-            <form onSubmit={handleAuthentication}>
-              {isRegistering && (
-                <>
-                  <label htmlFor="displayName">Your name</label>
-                  <input id="displayName" name="displayName" maxLength="70" placeholder="e.g. Jamie" autoComplete="name" required />
-                </>
-              )}
-              <label htmlFor="email">Email address</label>
-              <input id="email" name="email" type="email" maxLength="254" placeholder="you@example.com" autoComplete="email" required />
-              <label htmlFor="password">Password</label>
-              <input id="password" name="password" type="password" minLength="8" maxLength="72" placeholder="At least 8 characters" autoComplete={isRegistering ? 'new-password' : 'current-password'} required />
-              {authError && <p className="form-error" role="alert">{authError}</p>}
-              <button className="primary-button auth-submit" type="submit" disabled={isAuthenticating}>
-                {isAuthenticating ? 'One moment...' : isRegistering ? 'Create your account' : 'Sign in'}
-              </button>
-            </form>
-            <p className="auth-switch">
-              {isRegistering ? 'Already have an account?' : 'New to the neighbourhood?'}
-              <button onClick={() => { setIsRegistering((current) => !current); setAuthError(''); }}>
-                {isRegistering ? 'Sign in' : 'Create an account'}
-              </button>
-            </p>
-            <p className="auth-footnote">Your details stay private. Only your name appears on food posts.</p>
-          </section>
-        )}
-      </section>
+      <nav className="app-nav" aria-label="Main navigation">
+        <a href={browseLink} aria-current={view === 'browse' ? 'page' : undefined}><Soup size={20} aria-hidden="true" /> Browse</a>
+        <a href={linkedTokens ? `${window.location.pathname}#my-orders` : '#my-orders'}
+          aria-current={view === 'orders' ? 'page' : undefined}><ClipboardList size={20} aria-hidden="true" /> My orders</a>
+        <a href="#kitchen" aria-current={view === 'kitchen' ? 'page' : undefined}><ChefHat size={20} aria-hidden="true" /> Kitchen</a>
+        {session && <a href="#profile" aria-current={view === 'profile' ? 'page' : undefined}>
+          <UserRound size={20} aria-hidden="true" /> Profile
+        </a>}
+      </nav>
 
-      <section className="community" id="community">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow"><span className="eyebrow-line" /> FROM YOUR NEIGHBOURS</p>
-            <h2>On the table <span>today</span></h2>
-          </div>
-          <div className="section-aside"><span className="community-icon"><Users size={17} /></span><span>Good things are<br />happening nearby</span></div>
-        </div>
-        {error && <div className="notice" role="alert">{error} <button onClick={loadPosts}>Try again</button></div>}
-        {isLoading ? (
-          <div className="empty-state"><div className="empty-icon"><Soup size={23} /></div><p>Setting the table...</p></div>
-        ) : posts.length === 0 ? (
+      {view === 'loading' && <p className="empty-state" role="status">Opening Good Neighbour…</p>}
+
+      {view === 'browse' && <section className="page" id="community" aria-labelledby="browse-title">
+        <header className="page-heading">
+          <h1 id="browse-title">{sharedFoodId ? 'Shared dish' : 'On the table today'}</h1>
+          <p>{sharedFoodId ? 'Order directly from the cook.' : 'Find food from local cooks. Order with your mobile number.'}</p>
+        </header>
+        {feedError && <div className="notice" role="alert">{feedError} <button onClick={refreshPosts}>Try again</button></div>}
+        {isLoading && visiblePosts.length === 0 ? (
+          <p className="empty-state" role="status">Loading dishes…</p>
+        ) : feedError ? null : visiblePosts.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-icon"><ChefHat size={23} /></div>
-            <p>It’s a little quiet around the table.</p>
-            <span>{session ? 'Be the first to share something delicious today.' : 'Sign in to be the first to share something delicious.'}</span>
-            {session && <button className="text-button" onClick={() => setIsFormOpen(true)}>Share your first dish <ArrowDown size={15} /></button>}
+            <p>{sharedFoodId ? 'This dish is closed for orders or sold out.' : 'No dishes are open for orders right now.'}</p>
+            {sharedFoodId
+              ? <a className="secondary-button" href={browseLink}>Browse other dishes</a>
+              : <button className="secondary-button" type="button" onClick={refreshPosts}>Refresh dishes</button>}
           </div>
         ) : (
           <div className="post-grid">
-            {posts.map((post, index) => (
-              <article className={`post-card card-tone-${index % 3}`} key={post.id}>
-                <div className="post-card-top"><span className="dish-icon"><Soup size={21} /></span><span className="today-tag"><span /> TODAY</span></div>
-                <h3>{post.foodName}</h3>
-                <p className="post-description">{post.description || 'Made with care and ready to be shared.'}</p>
-                <div className="post-card-bottom">
-                  <span className="servings"><Users size={15} /> {post.servings} {post.servings === 1 ? 'serving' : 'servings'} to share</span>
-                  <span className="post-author">by {post.ownerName}</span>
-                  <Heart size={17} className="heart-icon" />
-                </div>
-              </article>
+            {visiblePosts.map((post) => (
+              <FoodCard key={`${post.id}:${session?.user.id ?? 'guest'}`} post={post}
+                session={session} now={now} onSessionExpired={onSessionExpired} onOrderPlaced={(token) => {
+                  rememberOrder(token);
+                  setNewReceipt(token);
+                  refreshPosts();
+                  window.location.hash = 'my-orders';
+                }} />
             ))}
           </div>
         )}
-        <div className="community-footer"><span>GOOD FOOD, GOOD PEOPLE</span><span className="footer-rule" /><span>PASS IT AROUND <Heart size={12} /></span></div>
-      </section>
+      </section>}
 
-      <footer><a className="brand footer-brand" href="#"><span className="brand-mark"><Soup size={17} /></span><span>good neighbour<span className="brand-dot">.</span></span></a><span>Made for the moments we share.</span><span className="footer-phase">PHASE ONE · FOOD SHARING</span></footer>
+      {view === 'orders' && <OrderReceipts key={session?.user.id ?? 'guest'} tokens={receiptTokens}
+        accountToken={linkedTokens && !newReceipt ? null : session?.token} onSessionExpired={onSessionExpired}
+        browseLink={browseLink} justPlaced={Boolean(newReceipt)} />}
 
-      {isFormOpen && session && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setIsFormOpen(false); }}>
-          <section className="post-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <div className="modal-heading"><div><p className="eyebrow"><span className="eyebrow-line" /> ADD A PLACE AT THE TABLE</p><h2 id="modal-title">What’s cooking?</h2></div><button className="close-button" aria-label="Close" onClick={() => setIsFormOpen(false)}><X size={20} /></button></div>
-            <p className="modal-intro">Tell your neighbours what you’ve made and how many plates you can spare.</p>
-            <form onSubmit={handleSubmit}>
-              <label htmlFor="foodName">What are you making? <span>Required</span></label>
-              <input id="foodName" name="foodName" maxLength="100" placeholder="e.g. Sunday tomato soup" required autoFocus />
-              <label htmlFor="description">A little more about it <span>Optional</span></label>
-              <textarea id="description" name="description" maxLength="500" placeholder="What’s in it? Any details to share?" rows="3" />
-              <label htmlFor="servings">How many servings can you share? <span>Required</span></label>
-              <div className="servings-input"><Users size={17} /><input id="servings" name="servings" type="number" min="1" max="1000" placeholder="4" required /><span>plates</span></div>
-              {error && <p className="form-error" role="alert">{error}</p>}
-              <button className="primary-button submit-button" type="submit" disabled={isSaving}>{isSaving ? 'Sharing your dish...' : <><Plus size={17} /> Share with neighbours</>}</button>
-              <p className="privacy-note">Your name will appear on the post so neighbours know who made it.</p>
+      {view === 'kitchen' && !session && authReady && (
+        <section className="page auth-page" aria-labelledby="auth-title">
+          <header className="page-heading">
+            <h1 id="auth-title">Cook for your neighbourhood</h1>
+            <p>Post a dish, share its link, and manage orders from your kitchen.</p>
+          </header>
+          <section className="auth-panel" aria-label="Cook account">
+            <div className="segmented">
+              <button type="button" aria-pressed={!isRegistering} onClick={() => { setIsRegistering(false); setAuthError(''); }}>Sign in</button>
+              <button type="button" aria-pressed={isRegistering} onClick={() => { setIsRegistering(true); setAuthError(''); }}>Create account</button>
+            </div>
+            <form onSubmit={handleAuthentication}>
+              {isRegistering && <>
+                <label htmlFor="displayName">Your name</label>
+                <input id="displayName" name="displayName" maxLength="70" autoComplete="name" required />
+              </>}
+              <label htmlFor="mobileNumber">Mobile number</label>
+              <input id="mobileNumber" name="mobileNumber" type="tel" minLength="7" maxLength="32" autoComplete="username" required />
+              <label htmlFor="password">Password</label>
+              <div className="password-field">
+                <input id="password" name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="72"
+                  autoComplete={isRegistering ? 'new-password' : 'current-password'} required />
+                <button type="button" onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button>
+              </div>
+              {isRegistering && <p className="field-hint">Use at least 8 characters.</p>}
+              <label className="remember-session"><input type="checkbox" name="remember" /> Keep me signed in on this device</label>
+              {authError && <p className="form-error" role="alert">{authError}</p>}
+              <button className="primary-button submit-button" type="submit" disabled={isAuthenticating}>
+                {isAuthenticating ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'}
+              </button>
             </form>
           </section>
-        </div>
+        </section>
+      )}
+
+      {authReady && session && <CookPanel key={session.user.id} token={session.token} revision={revision}
+        onPostUpdated={refreshPosts} onSessionExpired={onSessionExpired} onCookLoaded={onCookLoaded}
+        show={view === 'kitchen'} onPublish={openPostForm} published={published} />}
+      {view === 'kitchen' && !authReady && <p className="empty-state" role="status">Opening your kitchen…</p>}
+
+      {view === 'profile' && authReady && (session
+        ? <Profile key={session.user.id} session={session} onLogout={handleLogout}
+            onSessionExpired={onSessionExpired} onUpdate={(token, user) => {
+              if (sessionToken.current === token) saveSession({ ...session, user });
+            }} />
+        : <div className="empty-state"><p>Sign in to manage your profile.</p><a className="primary-button" href="#kitchen">Sign in</a></div>)}
+
+      {isFormOpen && session && (
+        <dialog ref={dialogRef} className="post-modal" aria-labelledby="modal-title" onCancel={(event) => {
+          event.preventDefault();
+          if (!isSaving) closePostForm();
+        }}>
+          <div className="modal-heading">
+            <h2 id="modal-title">Post a dish</h2>
+            <button type="button" className="close-button" aria-label="Close" disabled={isSaving} onClick={closePostForm}>
+              <X size={22} aria-hidden="true" />
+            </button>
+          </div>
+          <form onSubmit={handleSubmit}>
+              <label htmlFor="foodName">Dish name</label>
+              <input id="foodName" name="foodName" maxLength="100" placeholder="e.g. Sunday tomato soup" required autoFocus />
+              <label htmlFor="description">Description (optional)</label>
+              <textarea id="description" name="description" maxLength="500" placeholder="Ingredients or pickup details" rows="3" />
+              <div className="post-field-grid">
+                <div>
+                  <label htmlFor="servingsPerOrder">Servings per order</label>
+                  <input id="servingsPerOrder" name="servingsPerOrder" type="number" defaultValue="1" min="1" max="1000" required />
+                </div>
+                <div>
+                  <label htmlFor="maxOrders">Max orders</label>
+                  <input id="maxOrders" name="maxOrders" type="number" min="1" max="1000" placeholder="8" required />
+                </div>
+                <div>
+                  <label htmlFor="cutoffDate">Order cutoff date</label>
+                  <input id="cutoffDate" name="cutoffDate" type="date" defaultValue={cutoffDefaults.date} required />
+                </div>
+                <div>
+                  <label htmlFor="cutoffTime">Order cutoff time (local)</label>
+                  <input id="cutoffTime" name="cutoffTime" type="time" defaultValue={cutoffDefaults.time} required />
+                </div>
+                <div>
+                  <label htmlFor="price">Price per order (€)</label>
+                  <input id="price" name="price" type="number" min="0" max="9999999.99" step="0.01" placeholder="3.50" required />
+                </div>
+              </div>
+              {postError && <p className="form-error" role="alert">{postError}</p>}
+              <button className="primary-button submit-button" type="submit" disabled={isSaving}>{isSaving ? 'Posting…' : <><Plus size={17} /> Post for friends</>}</button>
+          </form>
+        </dialog>
       )}
     </main>
   );

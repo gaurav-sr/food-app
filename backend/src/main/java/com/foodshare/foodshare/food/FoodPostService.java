@@ -14,20 +14,33 @@ import java.util.UUID;
 
 @Service
 public class FoodPostService {
+    private static final String SELECT_POSTS = """
+            SELECT food_posts.*, MAX(0, max_orders - COALESCE((
+                SELECT SUM(order_count) FROM food_orders
+                WHERE food_id = food_posts.id AND status <> 'DECLINED'
+            ), 0)) AS remaining_orders
+            FROM food_posts
+            """;
+
     private static final RowMapper<FoodPost> POST_ROW = (row, index) -> {
-        Long cutoff = row.getObject("order_accept_until", Long.class);
-        Long price = row.getObject("price_cents", Long.class);
+        long cutoffMillis = row.getLong("order_accept_until");
+        Instant cutoff = row.wasNull() ? null : Instant.ofEpochMilli(cutoffMillis);
+        long priceCents = row.getLong("price_cents");
+        BigDecimal price = row.wasNull() ? null : BigDecimal.valueOf(priceCents, 2);
+        int servingCount = row.getInt("servings_per_order");
+        Integer servingsPerOrder = row.wasNull() ? null : servingCount;
         return new FoodPost(
                 UUID.fromString(row.getString("id")),
                 row.getString("food_name"),
                 row.getString("description"),
-                row.getInt("servings"),
+                row.getInt("max_orders"),
+                row.getInt("remaining_orders"),
                 UUID.fromString(row.getString("owner_id")),
                 row.getString("owner_name"),
                 Instant.parse(row.getString("created_at")),
-                row.getObject("servings_per_order", Integer.class),
-                cutoff == null ? null : Instant.ofEpochMilli(cutoff),
-                price == null ? null : BigDecimal.valueOf(price, 2),
+                servingsPerOrder,
+                cutoff,
+                price,
                 row.getString("url"),
                 FoodPostStatus.valueOf(row.getString("status")));
     };
@@ -39,21 +52,21 @@ public class FoodPostService {
     }
 
     public List<FoodPost> findAll() {
-        return jdbc.query("""
-                SELECT * FROM food_posts WHERE status = 'ACTIVE'
+        return jdbc.query(SELECT_POSTS + """
+                WHERE status = 'ACTIVE'
                 ORDER BY created_at DESC, id DESC
                 """, POST_ROW);
     }
 
     public List<FoodPost> findOwned(UUID ownerId) {
-        return jdbc.query("""
-                SELECT * FROM food_posts WHERE owner_id = ? AND status <> 'DELETED'
+        return jdbc.query(SELECT_POSTS + """
+                WHERE owner_id = ? AND status <> 'DELETED'
                 ORDER BY created_at DESC, id DESC
                 """, POST_ROW, ownerId.toString());
     }
 
     public FoodPost findActive(UUID id) {
-        return jdbc.query("SELECT * FROM food_posts WHERE id = ? AND status = 'ACTIVE'",
+        return jdbc.query(SELECT_POSTS + "WHERE id = ? AND status = 'ACTIVE'",
                         POST_ROW, id.toString()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Food post not found"));
     }
@@ -61,14 +74,15 @@ public class FoodPostService {
     public FoodPost create(CreateFoodPostRequest request, AuthenticatedUser owner) {
         UUID id = UUID.randomUUID();
         int servings = request.servings() == null ? request.servingsPerOrder() : request.servings();
-        if (servings < request.servingsPerOrder()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Available servings must cover one order");
-        }
+        int maxOrders = request.maxOrders() == null
+                ? Math.max(1, servings / request.servingsPerOrder())
+                : request.maxOrders();
         FoodPost post = new FoodPost(
                 id,
                 request.foodName().trim(),
                 request.description() == null ? "" : request.description().trim(),
-                servings,
+                maxOrders,
+                maxOrders,
                 owner.id(),
                 owner.displayName(),
                 Instant.now(),
@@ -79,13 +93,13 @@ public class FoodPostService {
                 FoodPostStatus.ACTIVE);
         jdbc.update("""
                 INSERT INTO food_posts (id, food_name, description, servings, owner_id, owner_name,
-                    created_at, servings_per_order, order_accept_until, price_cents, url, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, servings_per_order, order_accept_until, price_cents, url, status, max_orders)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                id.toString(), post.foodName(), post.description(), post.servings(),
+                id.toString(), post.foodName(), post.description(), servings,
                 owner.id().toString(), post.ownerName(), post.createdAt().toString(),
                 post.servingsPerOrder(), post.orderAcceptUntil().toEpochMilli(),
-                post.price().movePointRight(2).longValueExact(), post.url(), post.status().name());
+                post.price().movePointRight(2).longValueExact(), post.url(), post.status().name(), post.maxOrders());
         return post;
     }
 

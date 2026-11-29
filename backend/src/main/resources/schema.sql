@@ -1,8 +1,9 @@
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL
+    email TEXT UNIQUE,
+    password_hash TEXT NOT NULL,
+    mobile_number TEXT NOT NULL UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS food_posts (

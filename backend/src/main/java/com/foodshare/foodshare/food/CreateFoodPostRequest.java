@@ -16,6 +16,7 @@ public record CreateFoodPostRequest(
         @NotBlank @Size(max = 100) String foodName,
         @Size(max = 500) String description,
         @Min(1) @Max(1000) Integer servings,
+        @Min(1) @Max(1000) Integer maxOrders,
         @NotNull @Min(1) @Max(1000) Integer servingsPerOrder,
         @NotNull @Future Instant orderAcceptUntil,
         @NotNull @DecimalMin("0") @Digits(integer = 7, fraction = 2) BigDecimal price

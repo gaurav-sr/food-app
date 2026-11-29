@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -35,7 +36,13 @@ public class AuthController {
 
     @GetMapping("/me")
     public AuthenticatedUser currentUser(@AuthenticationPrincipal AuthenticatedUser user) {
-        return user;
+        return authService.currentUser(user.id());
+    }
+
+    @PatchMapping("/me")
+    public AuthenticatedUser updateProfile(@AuthenticationPrincipal AuthenticatedUser user,
+                                           @Valid @RequestBody UpdateProfileRequest request) {
+        return authService.updateProfile(user.id(), request);
     }
 
     @PostMapping("/logout")

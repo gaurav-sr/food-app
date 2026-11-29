@@ -9,7 +9,7 @@ body:
     {
       "foodName": "Tomato soup",
       "description": "Slow-cooked tomatoes and basil",
-      "servings": 8,
+      "maxOrders": 8,
       "servingsPerOrder": 2,
       "orderAcceptUntil": "{{orderAcceptUntil}}",
       "price": 3.5

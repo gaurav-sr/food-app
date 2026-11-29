@@ -35,6 +35,16 @@ class FoodPostMigration {
                         """);
                 jdbc.update("UPDATE food_posts SET url = '/api/food-posts/' || id");
             }
+            if (!columns.contains("max_orders")) {
+                jdbc.execute("""
+                        ALTER TABLE food_posts ADD COLUMN max_orders INTEGER NOT NULL DEFAULT 1
+                        CHECK (max_orders BETWEEN 1 AND 1000)
+                        """);
+                jdbc.update("""
+                        UPDATE food_posts SET max_orders = MAX(1, servings / servings_per_order)
+                        WHERE servings_per_order IS NOT NULL
+                        """);
+            }
         });
     }
 }

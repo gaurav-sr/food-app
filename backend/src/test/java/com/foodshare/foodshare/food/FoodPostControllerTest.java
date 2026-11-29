@@ -20,8 +20,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.url=jdbc:sqlite:file:foodshare-test?mode=memory&cache=shared"
 })
 class FoodPostControllerTest {
+    private static final AtomicLong NEXT_MOBILE = new AtomicLong(1230000000L);
     @Autowired
     private MockMvc mockMvc;
 
@@ -55,29 +58,29 @@ class FoodPostControllerTest {
 
     @Test
     void registrationLoginAndFoodPostRequireValidAuthentication() throws Exception {
-        String email = UUID.randomUUID() + "@example.com";
+        String mobile = nextMobile();
         String registerBody = objectMapper.writeValueAsString(
-                new RegisterRequest("Jamie", email, "sharedfood123"));
+                new RegisterRequest("Jamie", mobile, "sharedfood123"));
 
         MvcResult registration = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.user.displayName").value("Jamie"))
-                .andExpect(jsonPath("$.user.email").value(email))
+                .andExpect(jsonPath("$.user.mobileNumber").value(mobile))
                 .andReturn();
 
         String registrationToken = objectMapper.readTree(
                 registration.getResponse().getContentAsString()).get("token").asText();
         String storedHash = jdbcTemplate.queryForObject(
-                "SELECT password_hash FROM users WHERE email = ?", String.class, email);
+                "SELECT password_hash FROM users WHERE mobile_number = ?", String.class, mobile);
         assertTrue(storedHash.startsWith("$2"));
         assertNotEquals("sharedfood123", storedHash);
 
         mockMvc.perform(post("/api/food-posts")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"foodName":"Vegetable curry","description":"Mild and filling","servings":4,
+                                {"foodName":"Vegetable curry","description":"Mild and filling","maxOrders":4,
                                  "servingsPerOrder":2,"orderAcceptUntil":"%s","price":4.25}
                                 """.formatted(Instant.now().plusSeconds(3600))))
                 .andExpect(status().isUnauthorized());
@@ -89,7 +92,7 @@ class FoodPostControllerTest {
 
         MvcResult login = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new AuthRequest(email, "sharedfood123"))))
+                        .content(objectMapper.writeValueAsString(new AuthRequest(mobile, "sharedfood123"))))
                 .andExpect(status().isOk())
                 .andReturn();
         String token = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
@@ -98,12 +101,12 @@ class FoodPostControllerTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"foodName":"Vegetable curry","description":"Mild and filling","servings":4,
+                                {"foodName":"Vegetable curry","description":"Mild and filling","maxOrders":4,
                                  "servingsPerOrder":2,"orderAcceptUntil":"%s","price":4.25}
                                 """.formatted(Instant.now().plusSeconds(3600))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.foodName").value("Vegetable curry"))
-                .andExpect(jsonPath("$.servings").value(4))
+                .andExpect(jsonPath("$.maxOrders").value(4))
                 .andExpect(jsonPath("$.ownerName").value("Jamie"))
                 .andExpect(jsonPath("$.ownerId").isNotEmpty())
                 .andExpect(jsonPath("$.id").isNotEmpty());
@@ -163,6 +166,18 @@ class FoodPostControllerTest {
         assertCookOrder(cook, orderId, "IN_PROGRESS");
         changeOrderStatus(orderId, cook, "READY").andExpect(status().isNoContent());
         assertCookOrder(cook, orderId, "READY");
+        mockMvc.perform(get("/api/orders/mine"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/orders/mine").header("Authorization", customer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(orderId))
+                .andExpect(jsonPath("$[0].foodName").value("Soup"))
+                .andExpect(jsonPath("$[0].status").value("READY"))
+                .andExpect(jsonPath("$[0].mobileNumber").doesNotExist());
+        mockMvc.perform(get("/api/orders/mine").header("Authorization", cook))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
 
         changeOrderStatus(orderId, cook, "DECLINED").andExpect(status().isConflict());
         assertCookOrder(cook, orderId, "READY");
@@ -255,12 +270,147 @@ class FoodPostControllerTest {
         changePostStatus(url, cook, "ACTIVE").andExpect(status().isNotFound());
     }
 
+    @Test
+    void migratedPostsWithoutOrderDetailsRemainVisible() throws Exception {
+        String cook = register("Cook");
+        String customer = register("Customer");
+        String ownerId = json(mockMvc.perform(get("/api/auth/me").header("Authorization", cook))
+                .andExpect(status().isOk()).andReturn()).get("id").asText();
+        String postId = UUID.randomUUID().toString();
+        String url = "/api/food-posts/" + postId;
+        jdbcTemplate.update("""
+                INSERT INTO food_posts (id, food_name, description, servings, owner_id, owner_name, created_at, url)
+                VALUES (?, 'Legacy soup', 'Tomato', 4, ?, 'Cook', ?, ?)
+                """, postId, ownerId, Instant.now().toString(), url);
+
+        mockMvc.perform(get("/api/food-posts"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(postId));
+        mockMvc.perform(get("/api/food-posts/mine").header("Authorization", cook))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(postId));
+        mockMvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.servingsPerOrder").value(nullValue()))
+                .andExpect(jsonPath("$.orderAcceptUntil").value(nullValue()))
+                .andExpect(jsonPath("$.price").value(nullValue()));
+        mockMvc.perform(post(url + "/orders").header("Authorization", customer))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void guestsOrderByMobileAndTrackOnlyTheirOwnReceipt() throws Exception {
+        String cook = register("Cook");
+        String otherCook = register("Other cook");
+        String url = publishFood(cook, Instant.now().plusSeconds(3600)).get("url").asText();
+        String placementUrl = url + "/guest-orders";
+
+        placeGuestOrder(placementUrl, "-------", 1).andExpect(status().isBadRequest());
+        placeGuestOrder(placementUrl, "+353 85 123 4567", 3).andExpect(status().isBadRequest());
+        String token = json(placeGuestOrder(placementUrl, "+353 85 123 4567", 2)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.orderCount").value(2))
+                .andExpect(jsonPath("$.mobileNumber").doesNotExist())
+                .andReturn()).get("trackingToken").asText();
+        placeGuestOrder(placementUrl, "00353 (85) 123-4567", 1).andExpect(status().isConflict());
+
+        String orderId = json(mockMvc.perform(get("/api/cook/orders").header("Authorization", cook))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].mobileNumber").value("+353851234567"))
+                .andExpect(jsonPath("$[0].orderCount").value(2))
+                .andExpect(jsonPath("$[0].trackingToken").doesNotExist())
+                .andReturn()).get(0).get("id").asText();
+        mockMvc.perform(get("/api/cook/orders").header("Authorization", otherCook))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/orders/track/{token}", orderId)).andExpect(status().isNotFound());
+        changeOrderStatus(orderId, otherCook, "APPROVED").andExpect(status().isNotFound());
+
+        String trackingUrl = "/api/orders/track/" + token;
+        mockMvc.perform(get(trackingUrl)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        changeOrderStatus(orderId, cook, "APPROVED").andExpect(status().isNoContent());
+        mockMvc.perform(get(trackingUrl)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+        changeOrderStatus(orderId, cook, "IN_PROGRESS").andExpect(status().isNoContent());
+        changeOrderStatus(orderId, cook, "READY").andExpect(status().isNoContent());
+        changePostStatus(url, cook, "DELETED").andExpect(status().isNoContent());
+        placeGuestOrder(placementUrl, "0851234567", 1).andExpect(status().isNotFound());
+        mockMvc.perform(get(trackingUrl)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.foodName").value("Soup"))
+                .andExpect(jsonPath("$.status").value("READY"))
+                .andExpect(jsonPath("$.mobileNumber").doesNotExist());
+    }
+
+    private ResultActions placeGuestOrder(String url, String mobileNumber, int orderCount) throws Exception {
+        return mockMvc.perform(post(url).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("mobileNumber", mobileNumber, "orderCount", orderCount))));
+    }
+
+    @Test
+    void profileEmailCanBeAddedAndUpdatedWithoutChangingMobileLogin() throws Exception {
+        String customer = register("Customer");
+        String otherCustomer = register("Other customer");
+        mockMvc.perform(patch("/api/auth/me").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"demo@example.com"}
+                                """))
+                .andExpect(status().isUnauthorized());
+        updateEmail(customer, "invalid").andExpect(status().isBadRequest());
+        updateEmail(customer, "DEMO@example.com").andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("demo@example.com"));
+        updateEmail(otherCustomer, "demo@example.com").andExpect(status().isConflict());
+        String mobile = json(updateEmail(customer, "updated@example.com")
+                .andExpect(status().isOk()).andReturn()).get("mobileNumber").asText();
+        mockMvc.perform(get("/api/auth/me").header("Authorization", customer))
+                .andExpect(jsonPath("$.email").value("updated@example.com"));
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new AuthRequest(mobile, "sharedfood123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.email").value("updated@example.com"));
+    }
+
+    @Test
+    void maxOrdersCountsUnitsAcrossCustomersAndDecliningFreesCapacity() throws Exception {
+        String cook = register("Cook");
+        String url = json(mockMvc.perform(post("/api/food-posts").header("Authorization", cook)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"foodName":"Pie","servingsPerOrder":4,"maxOrders":2,
+                                 "orderAcceptUntil":"%s","price":3}
+                                """.formatted(Instant.now().plusSeconds(3600))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.maxOrders").value(2))
+                .andReturn()).get("url").asText();
+        placeGuestOrder(url + "/guest-orders", nextMobile(), 2).andExpect(status().isCreated());
+        mockMvc.perform(get(url)).andExpect(jsonPath("$.remainingOrders").value(0));
+        placeGuestOrder(url + "/guest-orders", nextMobile(), 1).andExpect(status().isConflict());
+        String orderId = json(mockMvc.perform(get("/api/cook/orders").header("Authorization", cook))
+                .andReturn()).get(0).get("id").asText();
+        changeOrderStatus(orderId, cook, "DECLINED").andExpect(status().isNoContent());
+        mockMvc.perform(get(url)).andExpect(jsonPath("$.remainingOrders").value(2));
+        placeGuestOrder(url + "/guest-orders", nextMobile(), 1).andExpect(status().isCreated());
+        mockMvc.perform(get(url)).andExpect(jsonPath("$.remainingOrders").value(1));
+    }
+
+    private ResultActions updateEmail(String token, String email) throws Exception {
+        return mockMvc.perform(patch("/api/auth/me").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email))));
+    }
+
+    private static String nextMobile() {
+        return Long.toString(NEXT_MOBILE.getAndIncrement());
+    }
+
     private JsonNode publishFood(String cook, Instant cutoff) throws Exception {
         return json(mockMvc.perform(post("/api/food-posts")
                         .header("Authorization", cook)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"foodName":"Soup","description":"Tomato","servingsPerOrder":2,
+                                {"foodName":"Soup","description":"Tomato","servingsPerOrder":2,"maxOrders":8,
                                  "orderAcceptUntil":"%s","price":3.50}
                                 """.formatted(cutoff)))
                 .andExpect(status().isCreated())
@@ -291,7 +441,7 @@ class FoodPostControllerTest {
         MvcResult result = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new RegisterRequest(name, UUID.randomUUID() + "@example.com", "sharedfood123"))))
+                                new RegisterRequest(name, nextMobile(), "sharedfood123"))))
                 .andExpect(status().isCreated()).andReturn();
         return "Bearer " + json(result).get("token").asText();
     }
@@ -317,15 +467,15 @@ class FoodPostControllerTest {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"displayName":"Jamie","email":"not-an-email","password":"short"}
+                                {"displayName":"Jamie","mobileNumber":"invalid","password":"short"}
                                 """))
                 .andExpect(status().isBadRequest());
 
-        String email = UUID.randomUUID() + "@example.com";
+        String mobile = nextMobile();
         MvcResult registration = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new RegisterRequest("Alex", email, "sharedfood123"))))
+                                new RegisterRequest("Alex", mobile, "sharedfood123"))))
                 .andExpect(status().isCreated())
                 .andReturn();
         JsonNode response = objectMapper.readTree(registration.getResponse().getContentAsString());
@@ -335,13 +485,13 @@ class FoodPostControllerTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"foodName":"  ","description":"","servings":0}
+                                {"foodName":"  ","description":"","maxOrders":0}
                                 """))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new AuthRequest(email, "wrongpassword"))))
+                        .content(objectMapper.writeValueAsString(new AuthRequest(mobile, "wrongpassword"))))
                 .andExpect(status().isUnauthorized());
     }
 }
