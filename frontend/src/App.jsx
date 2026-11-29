@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChefHat, ClipboardList, Plus, Soup, UserRound, X } from 'lucide-react';
+import { ChefHat, ChevronDown, ClipboardList, Plus, Soup, UserRound, X } from 'lucide-react';
 
 import { API_BASE_URL, FOOD_URL, request } from './api';
 import CookPanel from './CookPanel';
@@ -64,6 +64,9 @@ function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [newReceipt, setNewReceipt] = useState(null);
   const [published, setPublished] = useState(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
+  const accountButtonRef = useRef(null);
   const dialogRef = useRef(null);
   const sessionToken = useRef(session?.token);
 
@@ -98,6 +101,17 @@ function App() {
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+
+    function closeOutside(event) {
+      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
+    }
+
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     if (isFormOpen && session && !dialogRef.current?.open) dialogRef.current?.showModal();
@@ -299,10 +313,41 @@ function App() {
           <span className="brand-mark"><Soup size={20} aria-hidden="true" /></span>
           <span>Good Neighbour</span>
         </a>
-        {session && <a className="top-account" href="#profile">
-          <span className="account-avatar">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
-          <span>{session.user.displayName}</span>
-        </a>}
+        {session && (
+          <div className="account-menu" ref={accountMenuRef}
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') setAccountMenuOpen(true);
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType === 'mouse' && document.activeElement?.id !== 'account-profile-link') {
+                setAccountMenuOpen(false);
+              }
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setAccountMenuOpen(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && accountMenuOpen) {
+                setAccountMenuOpen(false);
+                accountButtonRef.current?.focus();
+              }
+            }}>
+            <button type="button" className="top-account" ref={accountButtonRef}
+              aria-label={`Account options for ${session.user.displayName}`}
+              aria-expanded={accountMenuOpen} aria-controls="account-options"
+              onClick={() => setAccountMenuOpen((open) => !open)}>
+              <span className="account-avatar" aria-hidden="true">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
+              <span className="account-name">{session.user.displayName}</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            <div className="account-options" id="account-options" hidden={!accountMenuOpen}>
+              <a href="#profile" id="account-profile-link" aria-current={view === 'profile' ? 'page' : undefined}
+                onClick={() => { accountButtonRef.current?.focus(); setAccountMenuOpen(false); }}>
+                <UserRound size={18} aria-hidden="true" /> Profile
+              </a>
+            </div>
+          </div>
+        )}
       </header>
 
       <nav className="app-nav" aria-label="Main navigation">
@@ -310,9 +355,6 @@ function App() {
         <a href={linkedTokens ? `${window.location.pathname}#my-orders` : '#my-orders'}
           aria-current={view === 'orders' ? 'page' : undefined}><ClipboardList size={20} aria-hidden="true" /> My orders</a>
         <a href="#kitchen" aria-current={view === 'kitchen' ? 'page' : undefined}><ChefHat size={20} aria-hidden="true" /> Kitchen</a>
-        {session && <a href="#profile" aria-current={view === 'profile' ? 'page' : undefined}>
-          <UserRound size={20} aria-hidden="true" /> Profile
-        </a>}
       </nav>
 
       {view === 'loading' && <p className="empty-state" role="status">Opening Good Neighbour…</p>}

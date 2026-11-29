@@ -26,7 +26,16 @@ main { max-width: 1120px; min-height: 100vh; margin: auto; padding: 0 clamp(16px
 .brand-mark, .account-avatar { flex-shrink: 0; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
 .brand-mark { background: var(--green); color: white; }
 .account-avatar { background: #e1ebdc; color: var(--green); }
-.top-account { font-size: .875rem; max-width: 45%; overflow-wrap: anywhere; }
+.account-menu { position: relative; min-width: 0; max-width: 55%; z-index: 3; }
+.top-account { font-size: .875rem; max-width: 100%; text-align: left; color: var(--green); background: transparent; border: 0; padding: 4px 0 4px 4px; }
+.top-account svg { flex-shrink: 0; }
+.account-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-options {
+  position: absolute; top: 100%; right: 0; min-width: 150px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #20362b20;
+}
+.account-options a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: 5px; }
+.account-options a:hover, .account-options a[aria-current="page"] { background: #deebdf; }
 .app-nav { display: flex; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .app-nav a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 8px; font-weight: 650; color: var(--muted); }
 .app-nav a[aria-current="page"] { color: var(--green); background: #deebdf; }
@@ -131,5 +140,4 @@ textarea { resize: vertical; }
 }
 @media (max-width: 380px) {
   .post-field-grid { grid-template-columns: 1fr; }
-  .top-account > span:last-child { display: none; }
 }
