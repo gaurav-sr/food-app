@@ -11,6 +11,10 @@ import java.util.Set;
 
 @Component
 @DependsOnDatabaseInitialization
+/**
+ * Brings the users table to the current shape: a required, unique mobile number (backfilled for old
+ * accounts), an optional email, and no password column now that sign-in uses one-time codes.
+ */
 class UserMigration {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -27,7 +31,8 @@ class UserMigration {
             boolean hasMobile = columns.stream().anyMatch(column -> "mobile_number".equals(column.get("name")));
             boolean emailNullable = columns.stream().anyMatch(column ->
                     "email".equals(column.get("name")) && ((Number) column.get("notnull")).intValue() == 0);
-            if (hasMobile && emailNullable && Boolean.FALSE.equals(jdbc.queryForObject("""
+            boolean hasPassword = columns.stream().anyMatch(column -> "password_hash".equals(column.get("name")));
+            if (hasMobile && emailNullable && !hasPassword && Boolean.FALSE.equals(jdbc.queryForObject("""
                     SELECT EXISTS (SELECT 1 FROM users WHERE mobile_number IS NULL OR TRIM(mobile_number) = '')
                     """, Boolean.class))) {
                 return;
@@ -38,15 +43,14 @@ class UserMigration {
                         id TEXT PRIMARY KEY,
                         display_name TEXT NOT NULL,
                         email TEXT UNIQUE,
-                        password_hash TEXT NOT NULL,
                         mobile_number TEXT NOT NULL UNIQUE
                     )
                     """);
             Set<String> assigned = new HashSet<>();
             if (hasMobile) {
                 jdbc.update("""
-                        INSERT INTO users_with_mobile (id, display_name, email, password_hash, mobile_number)
-                        SELECT id, display_name, email, password_hash, mobile_number FROM users
+                        INSERT INTO users_with_mobile (id, display_name, email, mobile_number)
+                        SELECT id, display_name, email, mobile_number FROM users
                         WHERE mobile_number IS NOT NULL AND TRIM(mobile_number) <> ''
                         """);
                 assigned.addAll(jdbc.queryForList("SELECT mobile_number FROM users_with_mobile", String.class));
@@ -60,8 +64,8 @@ class UserMigration {
                     mobile = Long.toString(nextMobile++);
                 } while (!assigned.add(mobile));
                 jdbc.update("""
-                        INSERT INTO users_with_mobile (id, display_name, email, password_hash, mobile_number)
-                        SELECT id, display_name, email, password_hash, ? FROM users WHERE id = ?
+                        INSERT INTO users_with_mobile (id, display_name, email, mobile_number)
+                        SELECT id, display_name, email, ? FROM users WHERE id = ?
                         """, mobile, id);
             }
             jdbc.execute("DROP TABLE users");

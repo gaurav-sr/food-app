@@ -2,7 +2,6 @@ CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
     email TEXT UNIQUE,
-    password_hash TEXT NOT NULL,
     mobile_number TEXT NOT NULL UNIQUE
 );
 

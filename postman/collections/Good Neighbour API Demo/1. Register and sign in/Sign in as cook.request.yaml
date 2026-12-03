@@ -1,5 +1,5 @@
 $kind: http-request
-url: "{{baseUrl}}/api/auth/login"
+url: "{{baseUrl}}/api/auth/otp/verify"
 method: POST
 headers:
   Content-Type: application/json
@@ -8,7 +8,7 @@ body:
   content: |-
     {
       "mobileNumber": "{{cookMobile}}",
-      "password": "{{demoPassword}}"
+      "otp": "{{testOtp}}"
     }
 auth:
   type: noauth
@@ -18,7 +18,7 @@ scripts:
       pm.test("HTTP 200", () => pm.response.to.have.status(200));
       if (pm.response.code === 200) {
         const account = pm.response.json();
-        pm.test("Login resolves the registered cook", () => {
+        pm.test("Code sign-in resolves the registered cook", () => {
           pm.expect(account.user.id).to.eql(pm.collectionVariables.get("cookId"));
           pm.expect(account.token).to.be.a("string").and.not.empty;
         });

@@ -1,5 +1,6 @@
 package com.foodshare.foodshare;
 
+import com.foodshare.foodshare.config.DatabaseReset;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
@@ -8,6 +9,8 @@ import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServic
 public class FoodShareApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(FoodShareApplication.class, args);
+        SpringApplication application = new SpringApplication(FoodShareApplication.class);
+        application.addListeners(new DatabaseReset());
+        application.run(args);
     }
 }

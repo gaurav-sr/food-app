@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChefHat, ChevronDown, ClipboardList, LogOut, Plus, Soup, UserRound } from 'lucide-react';
+import { ChefHat, ClipboardList, LogOut, Plus, Soup, UserRound } from 'lucide-react';
 
-import { Alert, Button, Col, Container, Form, InputGroup, Modal, Nav, Row } from 'react-bootstrap';
+import { Button, Col, Container, Dropdown, Form, Modal, Nav, Row } from 'react-bootstrap';
 import { API_BASE_URL, FOOD_URL, request } from './api';
 import CookPanel from './CookPanel';
-import FoodCard from './FoodCard';
+import BrowsePage from './BrowsePage';
 import OrderReceipts from './OrderReceipts';
+import OtpSignIn from './OtpSignIn';
 import Profile from './Profile';
 
 const AUTH_URL = `${API_BASE_URL}/auth`;
-const EMPTY_TOKENS = [];
 const views = { '#community': 'browse', '#my-orders': 'orders', '#kitchen': 'kitchen', '#profile': 'profile' };
 
 function readView() {
@@ -30,26 +30,13 @@ function defaultCutoff() {
   return { date: local.slice(0, 10), time: local.slice(11, 16) };
 }
 
-function readTrackingTokens() {
-  try {
-    const stored = JSON.parse(localStorage.getItem('foodshare-order-receipts') ?? '{}');
-    return stored && typeof stored === 'object' ? stored : {};
-  } catch {
-    return {};
-  }
-}
-
 function App() {
   const [session, setSession] = useState(readSession);
   const [authReady, setAuthReady] = useState(false);
   const [selectedView, setSelectedView] = useState(readView);
   const [posts, setPosts] = useState([]);
   const [sharedFoodId] = useState(() => new URLSearchParams(window.location.search).get('food'));
-  const [linkedTokens] = useState(() => {
-    const token = new URLSearchParams(window.location.search).get('order');
-    return token ? [token] : null;
-  });
-  const [trackingTokens, setTrackingTokens] = useState(readTrackingTokens);
+  const [linkedToken] = useState(() => new URLSearchParams(window.location.search).get('order'));
   const [cookProfile, setCookProfile] = useState(null);
   const [cutoffDefaults, setCutoffDefaults] = useState(defaultCutoff);
   const [revision, setRevision] = useState(0);
@@ -60,14 +47,8 @@ function App() {
   const [postError, setPostError] = useState('');
   const [authError, setAuthError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [isAuthenticating, setIsAuthenticating] = useState(false);
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [newReceipt, setNewReceipt] = useState(null);
   const [published, setPublished] = useState(null);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const accountMenuRef = useRef(null);
-  const accountButtonRef = useRef(null);
   const sessionToken = useRef(session?.token);
 
   function saveSession(currentSession) {
@@ -102,17 +83,6 @@ function App() {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
-  useEffect(() => {
-    if (!accountMenuOpen) return;
-
-    function closeOutside(event) {
-      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false);
-    }
-
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, [accountMenuOpen]);
-
   function closePostForm() {
     if (!isSaving) setIsFormOpen(false);
   }
@@ -129,21 +99,10 @@ function App() {
     }
   }, []);
 
-  const receiptScope = session?.user.id ?? 'guest';
-  function rememberOrder(token) {
-    setTrackingTokens((current) => ({
-      ...current,
-      [receiptScope]: [...new Set([token, ...(current[receiptScope] ?? [])])],
-    }));
-  }
-
   useEffect(() => {
-    try {
-      localStorage.setItem('foodshare-order-receipts', JSON.stringify(trackingTokens));
-    } catch {
-      // The tracking link remains available in the order confirmation.
-    }
-  }, [trackingTokens]);
+    // Orders now live on the account; drop the per-device order list older versions kept.
+    localStorage.removeItem('foodshare-order-receipts');
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -194,44 +153,24 @@ function App() {
       .finally(() => setAuthReady(true));
   }, []);
 
-  async function handleAuthentication(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const payload = {
-      mobileNumber: form.get('mobileNumber').trim(),
-      password: form.get('password'),
-    };
-    if (isRegistering) payload.displayName = form.get('displayName');
-
-    setIsAuthenticating(true);
+  // Signs in from the dish order form while staying on the page, so the order can complete.
+  function signInWhileBrowsing(authenticatedSession, remember) {
+    setSelectedView((current) => current ?? 'browse');
+    saveSession({ ...authenticatedSession, remember });
     setAuthError('');
-    try {
-      const authenticatedSession = await request(`${AUTH_URL}/${isRegistering ? 'register' : 'login'}`, {
-        method: 'POST',
-        body: payload,
-        fallback: isRegistering ? 'Could not create your account. Try again.' : 'Could not sign in. Try again.',
-        errors: {
-          400: 'Check the mobile number and password.',
-          401: 'The mobile number or password is incorrect.',
-          409: 'An account already uses that mobile number. Sign in instead.',
-        },
-      });
-      saveSession({ ...authenticatedSession, remember: form.get('remember') === 'on' });
-      setAuthError('');
-      if (isRegistering) window.location.hash = 'kitchen';
-      else {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        setSelectedView(null);
-      }
-    } catch (authenticationError) {
-      setAuthError(authenticationError.message || 'Please try again.');
-    } finally {
-      setIsAuthenticating(false);
+  }
+
+  function handleSignedIn(authenticatedSession, remember, isNewAccount) {
+    saveSession({ ...authenticatedSession, remember });
+    setAuthError('');
+    if (isNewAccount) window.location.hash = 'kitchen';
+    else {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      setSelectedView(null);
     }
   }
 
   async function handleLogout() {
-    setAccountMenuOpen(false);
     setAuthError('');
     if (session?.token) {
       try {
@@ -294,148 +233,88 @@ function App() {
 
   const cookLoading = session && cookProfile?.token !== session.token;
   const isCook = Boolean(session && !cookLoading && cookProfile?.isCook);
-  const defaultView = linkedTokens ? 'orders' : sharedFoodId ? 'browse' : isCook ? 'kitchen' : session ? 'orders' : 'browse';
-  const view = selectedView ?? (cookLoading && !sharedFoodId && !linkedTokens ? 'loading' : defaultView);
+  const defaultView = linkedToken ? 'orders' : sharedFoodId ? 'browse' : isCook ? 'kitchen' : session ? 'orders' : 'browse';
+  const view = selectedView ?? (cookLoading && !sharedFoodId && !linkedToken ? 'loading' : defaultView);
   const visiblePosts = posts.filter((post) => post.status === 'ACTIVE'
     && post.remainingOrders > 0 && post.orderAcceptUntil && Date.parse(post.orderAcceptUntil) > now);
-  const savedTokens = trackingTokens[receiptScope] ?? EMPTY_TOKENS;
-  const receiptTokens = linkedTokens && !newReceipt ? linkedTokens : savedTokens;
-  const browseLink = sharedFoodId || linkedTokens ? `${window.location.pathname}#community` : '#community';
+  const browseLink = sharedFoodId || linkedToken ? `${window.location.pathname}#community` : '#community';
 
   return (
-    <Container as="main" className="app-shell">
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="topbar">
-        <a className="brand" href={browseLink} aria-label="Good Neighbour home">
-          <span className="brand-mark"><Soup size={20} aria-hidden="true" /></span>
-          <span>Good Neighbour</span>
-        </a>
-        {session && (
-          <div className="account-menu" ref={accountMenuRef}
-            onPointerEnter={(event) => {
-              if (event.pointerType === 'mouse') setAccountMenuOpen(true);
-            }}
-            onPointerLeave={(event) => {
-              if (event.pointerType === 'mouse' && !document.activeElement?.closest('.account-options')) {
-                setAccountMenuOpen(false);
-              }
-            }}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setAccountMenuOpen(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && accountMenuOpen) {
-                setAccountMenuOpen(false);
-                accountButtonRef.current?.focus();
-              }
-            }}>
-            <button type="button" className="top-account" ref={accountButtonRef}
-              aria-label={`Account options for ${session.user.displayName}`}
-              aria-expanded={accountMenuOpen} aria-controls="account-options"
-              onClick={() => setAccountMenuOpen((open) => !open)}>
-              <span className="account-avatar" aria-hidden="true">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
-              <span className="account-name">{session.user.displayName}</span>
-              <ChevronDown size={16} aria-hidden="true" />
-            </button>
-            <div className="account-options" id="account-options" hidden={!accountMenuOpen}>
-              <a href="#profile" id="account-profile-link" aria-current={view === 'profile' ? 'page' : undefined}
-                onClick={() => { accountButtonRef.current?.focus(); setAccountMenuOpen(false); }}>
-                <UserRound size={18} aria-hidden="true" /> Profile
-              </a>
-              <button type="button" onClick={handleLogout}>
-                <LogOut size={18} aria-hidden="true" /> Sign out
-              </button>
+        <Container className="topbar-inner">
+          <a className="brand" href={browseLink} aria-label="Good Neighbour home">
+            <span className="brand-mark"><Soup size={20} aria-hidden="true" /></span>
+            <span>Good Neighbour</span>
+          </a>
+
+          {session && <Nav as="nav" className="app-nav" aria-label="Main navigation">
+            <Nav.Link href="#kitchen" aria-current={view === 'kitchen' ? 'page' : undefined}>
+              <ChefHat size={20} aria-hidden="true" /> <span className="nav-label">My kitchen</span></Nav.Link>
+            <Nav.Link href={linkedToken ? `${window.location.pathname}#my-orders` : '#my-orders'}
+              aria-current={view === 'orders' ? 'page' : undefined}>
+              <ClipboardList size={20} aria-hidden="true" /> <span className="nav-label">My orders</span></Nav.Link>
+          </Nav>}
+
+          {session ? (
+            <Dropdown align="end" className="account-menu">
+              <Dropdown.Toggle variant="link" className="top-account" aria-label={`Account options for ${session.user.displayName}`}>
+                <span className="account-avatar" aria-hidden="true">{session.user.displayName.slice(0, 1).toUpperCase()}</span>
+                <span className="account-name">{session.user.displayName}</span>
+              </Dropdown.Toggle>
+              <Dropdown.Menu className="account-options">
+                <Dropdown.Item href="#profile" active={view === 'profile'} aria-current={view === 'profile' ? 'page' : undefined}>
+                  <UserRound size={18} aria-hidden="true" /> Profile
+                </Dropdown.Item>
+                <Dropdown.Divider />
+                <Dropdown.Item as="button" onClick={handleLogout}>
+                  <LogOut size={18} aria-hidden="true" /> Sign out
+                </Dropdown.Item>
+              </Dropdown.Menu>
+            </Dropdown>
+          ) : (
+            <div className="guest-actions">
+              <Button variant="link" className="sign-in-link" href="#kitchen">Sign in</Button>
             </div>
-          </div>
-        )}
+          )}
+        </Container>
       </header>
 
-      <Nav as="nav" variant="pills" className="app-nav" aria-label="Main navigation">
-        <Nav.Link href={browseLink} aria-current={view === 'browse' ? 'page' : undefined}><Soup size={20} aria-hidden="true" /> Browse</Nav.Link>
-        <Nav.Link href={linkedTokens ? `${window.location.pathname}#my-orders` : '#my-orders'}
-          aria-current={view === 'orders' ? 'page' : undefined}><ClipboardList size={20} aria-hidden="true" /> My orders</Nav.Link>
-        <Nav.Link href="#kitchen" aria-current={view === 'kitchen' ? 'page' : undefined}><ChefHat size={20} aria-hidden="true" /> Kitchen</Nav.Link>
-      </Nav>
+      <Container as="main" id="main-content" tabIndex={-1} className="app-main">
 
       {view === 'loading' && <p className="empty-state" role="status">Opening Good Neighbour…</p>}
 
-      {view === 'browse' && <section className="page" id="community" aria-labelledby="browse-title">
-        <header className="page-heading">
-          <h1 id="browse-title">{sharedFoodId ? 'Shared dish' : 'On the table today'}</h1>
-          <p>{sharedFoodId ? 'Order directly from the cook.' : 'Find food from local cooks. Order with your mobile number.'}</p>
-        </header>
-        {feedError && <Alert variant="warning">{feedError} <Button variant="link" onClick={refreshPosts}>Try again</Button></Alert>}
-        {isLoading && visiblePosts.length === 0 ? (
-          <p className="empty-state" role="status">Loading dishes…</p>
-        ) : feedError ? null : visiblePosts.length === 0 ? (
-          <div className="empty-state">
-            <p>{sharedFoodId ? 'This dish is closed for orders or sold out.' : 'No dishes are open for orders right now.'}</p>
-            {sharedFoodId
-              ? <Button variant="outline-secondary" href={browseLink}>Browse other dishes</Button>
-              : <Button variant="outline-secondary" onClick={refreshPosts}>Refresh dishes</Button>}
-          </div>
-        ) : (
-          <Row xs={1} sm={2} lg={3} className="g-3">
-            {visiblePosts.map((post) => (
-              <Col key={`${post.id}:${session?.user.id ?? 'guest'}`}>
-                <FoodCard post={post}
-                session={session} now={now} onSessionExpired={onSessionExpired} onOrderPlaced={(token) => {
-                  rememberOrder(token);
-                  setNewReceipt(token);
-                  refreshPosts();
-                  window.location.hash = 'my-orders';
-                }} />
-              </Col>
-            ))}
-          </Row>
-        )}
-      </section>}
+      {view === 'browse' && <BrowsePage sharedFoodId={sharedFoodId} session={session} posts={visiblePosts}
+        isLoading={isLoading} feedError={feedError} onRetry={refreshPosts} browseLink={browseLink} now={now}
+        onSessionExpired={onSessionExpired} onPostDish={openPostForm} onSignIn={signInWhileBrowsing} onOrderPlaced={(token) => {
+          setNewReceipt(token);
+          refreshPosts();
+          window.location.hash = 'my-orders';
+        }} />}
 
-      {view === 'orders' && <OrderReceipts key={session?.user.id ?? 'guest'} tokens={receiptTokens}
-        accountToken={linkedTokens && !newReceipt ? null : session?.token} onSessionExpired={onSessionExpired}
+      {view === 'orders' && <OrderReceipts key={`orders:${session?.user.id ?? 'guest'}`}
+        accountToken={linkedToken && !newReceipt ? null : session?.token} trackingToken={linkedToken}
+        onSessionExpired={onSessionExpired} onSignIn={signInWhileBrowsing}
         browseLink={browseLink} justPlaced={Boolean(newReceipt)} />}
 
       {view === 'kitchen' && !session && authReady && (
         <section className="page auth-page" aria-labelledby="auth-title">
           <header className="page-heading">
-            <h1 id="auth-title">Cook for your neighbourhood</h1>
-            <p>Post a dish, share its link, and manage orders from your kitchen.</p>
+            <h1 id="auth-title">Sign in with your mobile</h1>
+            <p>No password needed. Post dishes, share them by link, and follow your orders.</p>
           </header>
-          <section className="auth-panel" aria-label="Cook account">
-            <div className="segmented">
-              <button type="button" aria-pressed={!isRegistering} onClick={() => { setIsRegistering(false); setAuthError(''); }}>Sign in</button>
-              <button type="button" aria-pressed={isRegistering} onClick={() => { setIsRegistering(true); setAuthError(''); }}>Create account</button>
-            </div>
-            <Form onSubmit={handleAuthentication}>
-              {isRegistering && <>
-                <Form.Label htmlFor="displayName">Your name</Form.Label>
-                <Form.Control id="displayName" name="displayName" maxLength="70" autoComplete="name" required />
-              </>}
-              <Form.Label htmlFor="mobileNumber">Mobile number</Form.Label>
-              <Form.Control id="mobileNumber" name="mobileNumber" type="tel" minLength="7" maxLength="32" autoComplete="username" required />
-              <Form.Label htmlFor="password">Password</Form.Label>
-              <InputGroup>
-                <Form.Control id="password" name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="72"
-                  autoComplete={isRegistering ? 'new-password' : 'current-password'} required />
-                <Button variant="outline-secondary" onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</Button>
-              </InputGroup>
-              {isRegistering && <p className="field-hint">Use at least 8 characters.</p>}
-              <Form.Check id="remember-session" className="remember-session" name="remember" label="Keep me signed in on this device" />
-              {authError && <p className="form-error" role="alert">{authError}</p>}
-              <Button className="w-100" type="submit" disabled={isAuthenticating}>
-                {isAuthenticating ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'}
-              </Button>
-            </Form>
-          </section>
+          <OtpSignIn notice={authError} onSignedIn={handleSignedIn} />
         </section>
       )}
 
-      {authReady && session && <CookPanel key={session.user.id} token={session.token} revision={revision}
+      {authReady && session && <CookPanel key={`kitchen:${session.user.id}`} token={session.token} revision={revision}
         onPostUpdated={refreshPosts} onSessionExpired={onSessionExpired} onCookLoaded={onCookLoaded}
         show={view === 'kitchen'} onPublish={openPostForm} published={published} />}
       {view === 'kitchen' && !authReady && <p className="empty-state" role="status">Opening your kitchen…</p>}
 
       {view === 'profile' && authReady && (session
-        ? <Profile key={session.user.id} session={session} onLogout={handleLogout}
+        ? <Profile key={`profile:${session.user.id}`} session={session} onLogout={handleLogout}
             onSessionExpired={onSessionExpired} onUpdate={(token, user) => {
               if (sessionToken.current === token) saveSession({ ...session, user });
             }} />
@@ -479,7 +358,15 @@ function App() {
           </Form>
         </Modal.Body>
       </Modal>
-    </Container>
+      </Container>
+
+      <footer className="site-footer">
+        <Container className="d-flex flex-wrap justify-content-between gap-2">
+          <span><Soup size={16} aria-hidden="true" /> Good Neighbour</span>
+          <span>Home-cooked food, shared with the people next door.</span>
+        </Container>
+      </footer>
+    </div>
   );
 }
 

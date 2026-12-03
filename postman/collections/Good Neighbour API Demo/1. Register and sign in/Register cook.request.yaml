@@ -1,5 +1,5 @@
 $kind: http-request
-url: "{{baseUrl}}/api/auth/register"
+url: "{{baseUrl}}/api/auth/otp/verify"
 method: POST
 headers:
   Content-Type: application/json
@@ -9,26 +9,17 @@ body:
     {
       "displayName": "Postman Demo Cook",
       "mobileNumber": "{{cookMobile}}",
-      "password": "{{demoPassword}}"
+      "otp": "{{testOtp}}"
     }
 auth:
   type: noauth
 scripts:
-  - type: beforeRequest
-    code: |-
-      const runId = String(Date.now());
-      for (const key of ["cookToken", "customerToken", "cookId", "customerId", "foodUrl", "foodId", "firstOrderId", "secondOrderId", "orderAcceptUntil"]) {
-        pm.collectionVariables.unset(key);
-      }
-      pm.collectionVariables.set("cookMobile", "1" + runId);
-      pm.collectionVariables.set("customerMobile", "2" + runId);
-    language: text/javascript
   - type: afterResponse
     code: |-
-      pm.test("HTTP 201", () => pm.response.to.have.status(201));
-      if (pm.response.code === 201) {
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
         const account = pm.response.json();
-        pm.test("Registration returns a user and token", () => {
+        pm.test("Verifying the code creates the account and returns a token", () => {
           pm.expect(account.user.mobileNumber).to.eql(pm.collectionVariables.get("cookMobile"));
           pm.expect(account.user.id).to.be.a("string").and.not.empty;
           pm.expect(account.token).to.be.a("string").and.not.empty;

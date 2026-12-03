@@ -2,8 +2,6 @@ package com.foodshare.foodshare.food;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.foodshare.foodshare.auth.AuthRequest;
-import com.foodshare.foodshare.auth.RegisterRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +16,7 @@ import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,7 +24,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -40,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class FoodPostControllerTest {
     private static final AtomicLong NEXT_MOBILE = new AtomicLong(1230000000L);
+    private static final String TEST_OTP = "1111";
     @Autowired
     private MockMvc mockMvc;
 
@@ -57,25 +56,26 @@ class FoodPostControllerTest {
     }
 
     @Test
-    void registrationLoginAndFoodPostRequireValidAuthentication() throws Exception {
+    void otpSignInCreatesAnAccountAndSignsExistingUsersBackIn() throws Exception {
         String mobile = nextMobile();
-        String registerBody = objectMapper.writeValueAsString(
-                new RegisterRequest("Jamie", mobile, "sharedfood123"));
 
-        MvcResult registration = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody))
-                .andExpect(status().isCreated())
+        requestOtp(mobile).andExpect(status().isOk())
+                .andExpect(jsonPath("$.mobileNumber").value(mobile))
+                .andExpect(jsonPath("$.newUser").value(true))
+                .andExpect(jsonPath("$.expiresInSeconds").value(300));
+        verifyOtp(mobile, "2222", "Jamie").andExpect(status().isUnauthorized());
+        verifyOtp(mobile, TEST_OTP, null).andExpect(status().isBadRequest());
+
+        JsonNode created = json(verifyOtp(mobile, TEST_OTP, " Jamie ").andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.displayName").value("Jamie"))
                 .andExpect(jsonPath("$.user.mobileNumber").value(mobile))
-                .andReturn();
+                .andReturn());
+        String registrationToken = created.get("token").asText();
+        String userId = created.get("user").get("id").asText();
+        assertTrue(jdbcTemplate.queryForList("PRAGMA table_info(users)").stream()
+                .noneMatch(column -> "password_hash".equals(column.get("name"))));
 
-        String registrationToken = objectMapper.readTree(
-                registration.getResponse().getContentAsString()).get("token").asText();
-        String storedHash = jdbcTemplate.queryForObject(
-                "SELECT password_hash FROM users WHERE mobile_number = ?", String.class, mobile);
-        assertTrue(storedHash.startsWith("$2"));
-        assertNotEquals("sharedfood123", storedHash);
+        verifyOtp(mobile, TEST_OTP, null).andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/food-posts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -85,17 +85,11 @@ class FoodPostControllerTest {
                                 """.formatted(Instant.now().plusSeconds(3600))))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody))
-                .andExpect(status().isConflict());
-
-        MvcResult login = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new AuthRequest(mobile, "sharedfood123"))))
-                .andExpect(status().isOk())
-                .andReturn();
-        String token = objectMapper.readTree(login.getResponse().getContentAsString()).get("token").asText();
+        requestOtp(mobile).andExpect(status().isOk()).andExpect(jsonPath("$.newUser").value(false));
+        String token = json(verifyOtp(mobile, TEST_OTP, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.id").value(userId))
+                .andExpect(jsonPath("$.user.displayName").value("Jamie"))
+                .andReturn()).get("token").asText();
 
         mockMvc.perform(post("/api/food-posts")
                         .header("Authorization", "Bearer " + token)
@@ -366,8 +360,8 @@ class FoodPostControllerTest {
                 .andExpect(status().isOk()).andReturn()).get("mobileNumber").asText();
         mockMvc.perform(get("/api/auth/me").header("Authorization", customer))
                 .andExpect(jsonPath("$.email").value("updated@example.com"));
-        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new AuthRequest(mobile, "sharedfood123"))))
+        requestOtp(mobile).andExpect(jsonPath("$.newUser").value(false));
+        verifyOtp(mobile, TEST_OTP, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.email").value("updated@example.com"));
     }
@@ -438,12 +432,24 @@ class FoodPostControllerTest {
     }
 
     private String register(String name) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new RegisterRequest(name, nextMobile(), "sharedfood123"))))
-                .andExpect(status().isCreated()).andReturn();
+        String mobile = nextMobile();
+        requestOtp(mobile).andExpect(status().isOk());
+        MvcResult result = verifyOtp(mobile, TEST_OTP, name).andExpect(status().isOk()).andReturn();
         return "Bearer " + json(result).get("token").asText();
+    }
+
+    private ResultActions requestOtp(String mobile) throws Exception {
+        return mockMvc.perform(post("/api/auth/otp").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("mobileNumber", mobile))));
+    }
+
+    private ResultActions verifyOtp(String mobile, String otp, String displayName) throws Exception {
+        Map<String, String> body = new HashMap<>(Map.of("mobileNumber", mobile, "otp", otp));
+        if (displayName != null) {
+            body.put("displayName", displayName);
+        }
+        return mockMvc.perform(post("/api/auth/otp/verify").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body)));
     }
 
     private String placeOrder(String url, String customer) throws Exception {
@@ -463,35 +469,50 @@ class FoodPostControllerTest {
     }
 
     @Test
-    void rejectsInvalidRegistrationAndFoodPostInput() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"displayName":"Jamie","mobileNumber":"invalid","password":"short"}
-                                """))
-                .andExpect(status().isBadRequest());
+    void rejectsInvalidSignInAndFoodPostInput() throws Exception {
+        requestOtp("invalid").andExpect(status().isBadRequest());
+        verifyOtp(nextMobile(), "ab", "Jamie").andExpect(status().isBadRequest());
 
-        String mobile = nextMobile();
-        MvcResult registration = mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new RegisterRequest("Alex", mobile, "sharedfood123"))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        JsonNode response = objectMapper.readTree(registration.getResponse().getContentAsString());
-        String token = response.get("token").asText();
-
+        String token = register("Alex");
         mockMvc.perform(post("/api/food-posts")
-                        .header("Authorization", "Bearer " + token)
+                        .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"foodName":"  ","description":"","maxOrders":0}
                                 """))
                 .andExpect(status().isBadRequest());
+    }
 
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new AuthRequest(mobile, "wrongpassword"))))
-                .andExpect(status().isUnauthorized());
+    @Test
+    void otpIsLockedAfterTooManyWrongAttempts() throws Exception {
+        String mobile = nextMobile();
+        requestOtp(mobile).andExpect(status().isOk());
+        for (int attempt = 0; attempt < 5; attempt++) {
+            verifyOtp(mobile, "9999", "Jamie").andExpect(status().isUnauthorized());
+        }
+        verifyOtp(mobile, TEST_OTP, "Jamie").andExpect(status().isUnauthorized());
+
+        requestOtp(mobile).andExpect(status().isOk());
+        verifyOtp(mobile, TEST_OTP, "Jamie").andExpect(status().isOk());
+    }
+
+    @Test
+    void verifyingAMobileNumberAttachesEarlierGuestOrdersToTheAccount() throws Exception {
+        String cook = register("Cook");
+        String url = publishFood(cook, Instant.now().plusSeconds(3600)).get("url").asText();
+        String mobile = nextMobile();
+        placeGuestOrder(url + "/guest-orders", mobile, 1).andExpect(status().isCreated());
+
+        requestOtp(mobile).andExpect(jsonPath("$.newUser").value(true));
+        String customer = "Bearer " + json(verifyOtp(mobile, TEST_OTP, "Guest")
+                .andExpect(status().isOk()).andReturn()).get("token").asText();
+
+        mockMvc.perform(get("/api/orders/mine").header("Authorization", customer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].orderCount").value(1))
+                .andExpect(jsonPath("$[0].cookName").value("Cook"))
+                .andExpect(jsonPath("$[0].orderedAt").isNotEmpty())
+                .andExpect(jsonPath("$[0].totalPrice").isNumber());
     }
 }
