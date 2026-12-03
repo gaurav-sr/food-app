@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{baseUrl}}/api/auth/otp"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "mobileNumber": "{{cookMobile}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const runId = String(Date.now());
+      for (const key of ["cookToken", "customerToken", "cookId", "customerId", "foodUrl", "foodId", "firstOrderId", "secondOrderId", "orderAcceptUntil"]) {
+        pm.collectionVariables.unset(key);
+      }
+      pm.collectionVariables.set("cookMobile", "1" + runId);
+      pm.collectionVariables.set("customerMobile", "2" + runId);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        pm.test("Code issued for a new account", () => {
+          pm.expect(pm.response.json().newUser).to.eql(true);
+        });
+      }
+    language: text/javascript
+order: 500

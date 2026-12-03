@@ -5,9 +5,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-public record RegisterRequest(
-        @NotBlank @Size(max = 70) String displayName,
+public record VerifyOtpRequest(
         @NotBlank @Pattern(regexp = MobileNumbers.FORMAT) String mobileNumber,
-        @NotBlank @Size(min = 8, max = 72) String password
+        @NotBlank @Pattern(regexp = "^[0-9]{4,8}$") String otp,
+        @Size(max = 70) String displayName
 ) {
 }

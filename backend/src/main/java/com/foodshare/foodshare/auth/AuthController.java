@@ -23,15 +23,14 @@ public class AuthController {
         this.tokenService = tokenService;
     }
 
-    @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
-        return authService.register(request);
+    @PostMapping("/otp")
+    public OtpChallengeResponse requestOtp(@Valid @RequestBody OtpRequest request) {
+        return authService.requestOtp(request);
     }
 
-    @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody AuthRequest request) {
-        return authService.login(request);
+    @PostMapping("/otp/verify")
+    public AuthResponse verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
+        return authService.verifyOtp(request);
     }
 
     @GetMapping("/me")

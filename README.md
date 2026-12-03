@@ -1,6 +1,6 @@
 # Good Neighbour
 
-A food-sharing app where neighbours can register, sign in, post what they made, set how many orders are available, and browse dishes shared by the community.
+A food-sharing app where neighbours can sign in with their mobile number and a one-time code, post what they made, set how many orders are available, and browse dishes shared by the community.
 
 ## Requirements
 
@@ -17,6 +17,15 @@ mvn spring-boot:run
 ```
 
 The API runs at `http://localhost:8080`. SQLite creates `backend/foodshare.db` automatically; keep this file to retain accounts, food posts, and orders between restarts. Set `FOODSHARE_DB_PATH` to use a different database file.
+
+To start over with an empty database, run:
+
+```sh
+cd backend
+mvn spring-boot:run -Preset-db
+```
+
+This deletes the database file on startup (permanently removing all accounts, food posts, and orders) and recreates every table empty. Normal `mvn spring-boot:run` never resets data.
 
 ## Run the frontend
 
@@ -45,14 +54,16 @@ Run the [Postman demo](postman/README.md) to try the API from registration throu
 - `GET /api/orders/track/{token}` returns the dish, quantity, and latest status associated with that tracking token.
 - `GET /api/cook/orders` lists orders for the signed-in cook’s posts, including quantities and any supplied mobile numbers.
 - `PATCH /api/cook/orders/{id}/status` accepts a JSON object with a `status` field. The owner can move `PENDING` to `APPROVED` or `DECLINED`, then move an approved order through `IN_PROGRESS` to `READY`.
-- `POST /api/auth/register` — register with `displayName`, `mobileNumber`, and a password of at least 8 characters.
-- `POST /api/auth/login` — sign in with `mobileNumber` and `password`.
+- `POST /api/auth/otp` — send a one-time code to `mobileNumber`. The response includes the normalized number, `newUser` (whether a name is needed to create the account), and `expiresInSeconds`.
+- `POST /api/auth/otp/verify` — sign in with `mobileNumber` and `otp`. For a new number, also send `displayName`; the account is created on success.
 - `GET /api/auth/me` — validate a bearer token and return the current user.
 - `PATCH /api/auth/me` — add or update the signed-in user’s email. Send an `email` field.
 - `POST /api/auth/logout` — revoke the current bearer token.
 
-Include the token returned by registration or login in protected requests as `Authorization: Bearer <token>`. Passwords are BCrypt-hashed before they are stored in SQLite. User accounts and food posts persist in `backend/foodshare.db`. Login tokens expire after 24 hours and remain in memory, so users must sign in again after a backend restart.
+Include the token returned by `/api/auth/otp/verify` in protected requests as `Authorization: Bearer <token>`. A code is valid for 5 minutes, only after it was requested, and is locked after 5 wrong attempts. Verifying a code also attaches any earlier guest orders placed with that mobile number to the account, so they appear under `GET /api/orders/mine`. In the web app, ordering a dish while signed out asks for the mobile number and code, signs the user in (creating the account with their name if the number is new), and places the order on that account.
+
+**Testing only:** no SMS provider is connected yet, so the code is always `1111`. Change it with the `FOODSHARE_TEST_OTP` environment variable (`foodshare.auth.otp.test-code`). Replace this with a real SMS provider before going live. User accounts and food posts persist in `backend/foodshare.db`. Login tokens expire after 24 hours and remain in memory, so users must sign in again after a backend restart.
 
 Posts created before cutoff times were added receive a share URL at startup. They stay available in the API and the cook’s dashboard. The frontend feed shows dishes that are active and open for ordering.
 
-On backend startup, existing accounts without mobile numbers are assigned numbers starting at `9850980580` in their original database insertion order. Account IDs, emails, and passwords are preserved. Existing post capacity is derived from total servings divided by servings per order, rounded down with a minimum of one.
+On backend startup, existing accounts without mobile numbers are assigned numbers starting at `9850980580` in their original database insertion order. Account IDs and emails are preserved. The old `password_hash` column is removed from `users` on startup; accounts, dishes, and orders are kept. Existing post capacity is derived from total servings divided by servings per order, rounded down with a minimum of one.

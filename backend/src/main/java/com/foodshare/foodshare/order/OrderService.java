@@ -7,6 +7,9 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -41,11 +44,14 @@ class OrderService {
 
     OrderTracking track(UUID token) {
         return jdbc.query("""
-                SELECT post.food_name, orders.order_count, orders.status
+                SELECT post.food_name, post.owner_name, post.price_cents, orders.order_count, orders.status,
+                    orders.created_at
                 FROM food_orders orders JOIN food_posts post ON post.id = orders.food_id
                 WHERE orders.tracking_token = ?
                 """, (row, index) -> new OrderTracking(token, row.getString("food_name"),
-                row.getInt("order_count"), OrderStatus.valueOf(row.getString("status"))), token.toString())
+                row.getInt("order_count"), OrderStatus.valueOf(row.getString("status")),
+                row.getString("owner_name"), Instant.parse(row.getString("created_at")), totalPrice(row)),
+                token.toString())
                 .stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
     }
@@ -88,7 +94,8 @@ class OrderService {
 
     List<AccountOrder> findForCustomer(UUID customerId) {
         return jdbc.query("""
-                SELECT orders.id, orders.tracking_token, post.food_name, orders.order_count, orders.status
+                SELECT orders.id, orders.tracking_token, post.food_name, orders.order_count, orders.status,
+                    post.owner_name, post.price_cents, orders.created_at
                 FROM food_orders orders JOIN food_posts post ON post.id = orders.food_id
                 WHERE orders.customer_id = ?
                 ORDER BY orders.created_at DESC, orders.id DESC
@@ -96,8 +103,14 @@ class OrderService {
             String token = row.getString("tracking_token");
             return new AccountOrder(UUID.fromString(row.getString("id")),
                     token == null ? null : UUID.fromString(token), row.getString("food_name"),
-                    row.getInt("order_count"), OrderStatus.valueOf(row.getString("status")));
+                    row.getInt("order_count"), OrderStatus.valueOf(row.getString("status")),
+                    row.getString("owner_name"), Instant.parse(row.getString("created_at")), totalPrice(row));
         }, customerId.toString());
+    }
+
+    private static BigDecimal totalPrice(ResultSet row) throws SQLException {
+        long priceCents = row.getLong("price_cents");
+        return row.wasNull() ? null : BigDecimal.valueOf(priceCents * row.getInt("order_count"), 2);
     }
 
     List<FoodOrder> findForCook(UUID cookId) {
