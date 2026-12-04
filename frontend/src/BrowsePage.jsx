@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowRight, BellRing, ChefHat, Clock, CookingPot, HandPlatter, Plus, Search, Share2, ShieldCheck, Smartphone, Soup, UtensilsCrossed, X,
+  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Plus, Search, Soup, UtensilsCrossed, X,
 } from 'lucide-react';
 import { Alert, Button, Card, Col, Form, InputGroup, Placeholder, Row } from 'react-bootstrap';
 import FoodCard from './FoodCard';
@@ -11,11 +11,34 @@ const sorters = {
   price: (a, b) => (a.price ?? 0) - (b.price ?? 0),
 };
 
-const steps = [
-  { icon: Search, title: 'Find a dish', text: 'Browse home-cooked meals posted by cooks near you.' },
-  { icon: Smartphone, title: 'Order with your mobile', text: 'No account needed — just your number. Up to two orders per dish.' },
-  { icon: BellRing, title: 'Track and pick up', text: 'The cook accepts your order and you follow its status until it’s ready.' },
+// A steel thali seen from above: katoris (small bowls) around the rim, rice and a roti in the middle.
+const katoris = [
+  { x: 32, y: 15, fill: '#f2b233' }, // dal
+  { x: 49, y: 32, fill: '#7cad4a' }, // sabzi
+  { x: 32, y: 49, fill: '#c8502d' }, // curry
+  { x: 15, y: 32, fill: '#f6f1e4' }, // raita
 ];
+
+function ThaliIcon({ className }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="31" fill="#cfd8e3" />
+      <circle cx="32" cy="32" r="27.5" fill="#e9eef4" />
+      <circle cx="32" cy="32" r="27.5" fill="none" stroke="#ffffff" strokeWidth="1.2" opacity=".8" />
+      {katoris.map(({ x, y, fill }) => (
+        <g key={`${x}-${y}`}>
+          <circle cx={x} cy={y} r="8.6" fill="#b9c4d1" />
+          <circle cx={x} cy={y} r="7.2" fill={fill} />
+          <circle cx={x - 2.2} cy={y - 2.2} r="1.6" fill="#ffffff" opacity=".45" />
+        </g>
+      ))}
+      <ellipse cx="28" cy="34" rx="7" ry="6" fill="#fffdf6" stroke="#e8e0cc" strokeWidth=".8" />
+      <circle cx="37" cy="30" r="6" fill="#e3b779" stroke="#c9934f" strokeWidth=".8" />
+      <circle cx="35.6" cy="28.8" r=".9" fill="#a8692e" opacity=".7" />
+      <circle cx="38.4" cy="31.4" r=".8" fill="#a8692e" opacity=".7" />
+    </svg>
+  );
+}
 
 function SkeletonCard() {
   return (
@@ -32,34 +55,34 @@ function SkeletonCard() {
 
 function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
   return (
-    <Row xs={1} sm={2} className="g-3 action-tiles">
-      <Col>
-        <a className="action-tile action-browse" href="#dishes" onClick={(event) => {
-          event.preventDefault();
-          document.getElementById('dishes')?.scrollIntoView({ behavior: 'smooth' });
-        }}>
-          <span className="action-icon"><UtensilsCrossed size={26} aria-hidden="true" /></span>
-          <span className="action-text">
-            <strong>Browse dishes</strong>
-            <span>{isLoading ? 'Find home-cooked food near you'
-              : dishCount > 0 ? `${dishCount} ${dishCount === 1 ? 'dish' : 'dishes'} open for orders now`
-                : 'See what neighbours are cooking'}</span>
-          </span>
-          <ArrowRight className="action-arrow" size={22} aria-hidden="true" />
-        </a>
-      </Col>
+    <Row xs={1} className="g-2 action-tiles">
       <Col>
         <a className="action-tile action-post" href="#kitchen" onClick={(event) => {
           if (!session) return;
           event.preventDefault();
           onPostDish();
         }}>
-          <span className="action-icon"><CookingPot size={26} aria-hidden="true" /></span>
+          <span className="action-icon"><CookingPot size={20} aria-hidden="true" /></span>
           <span className="action-text">
-            <strong>Post a dish</strong>
-            <span>{session ? 'Share what you’re cooking tonight' : 'Sign in and share what you’re cooking'}</span>
+            <strong>{session ? 'Post a dish' : 'Love to cook?'}</strong>
+            <span>{session ? 'Share what you’re cooking tonight' : 'Share it with your street'}</span>
           </span>
-          <ArrowRight className="action-arrow" size={22} aria-hidden="true" />
+          <ArrowRight className="action-arrow" size={18} aria-hidden="true" />
+        </a>
+      </Col>
+      <Col>
+        <a className="action-tile action-browse" href="#dishes" onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('dishes')?.scrollIntoView({ behavior: 'smooth' });
+        }}>
+          <span className="action-icon"><UtensilsCrossed size={20} aria-hidden="true" /></span>
+          <span className="action-text">
+            <strong>On the table today</strong>
+            <span>{isLoading ? 'Find home-cooked food near you'
+              : dishCount > 0 ? `${dishCount} ${dishCount === 1 ? 'dish' : 'dishes'} open for orders now`
+                : 'See what neighbours are cooking'}</span>
+          </span>
+          <ArrowRight className="action-arrow" size={18} aria-hidden="true" />
         </a>
       </Col>
     </Row>
@@ -85,26 +108,24 @@ function Hero({ session, dishCount, isLoading, onPostDish }) {
   }
   return (
     <section className="hero" aria-labelledby="browse-title">
-      <Row className="align-items-center g-4 g-lg-5">
-        <Col xl={7}>
+      <Row className="align-items-start align-items-xl-center justify-content-xl-between g-4 gx-xl-5">
+        <Col xl="auto">
           <p className="eyebrow"><HandPlatter size={16} aria-hidden="true" /> Home cooking, shared locally</p>
-          <h1 id="browse-title" className="hero-title"><span className="hero-title-lead">Home Food</span> <em>From Home</em></h1>
-          <p className="hero-lead">
-            Order a fresh, homemade meal from a neighbour — or share what you’re cooking tonight.
-          </p>
-          {tiles}
-          <ul className="hero-trust" aria-label="Why Good Neighbour">
-            <li><ShieldCheck size={18} aria-hidden="true" /> Cooks accept each order themselves</li>
-            <li><Smartphone size={18} aria-hidden="true" /> No sign-up to order</li>
-            <li><Share2 size={18} aria-hidden="true" /> Share dishes by link</li>
+          <h1 id="browse-title" className="hero-title"><span className="hero-title-lead">Home Food</span><br /><em>From Home</em></h1>
+          <ul className="hero-highlights">
+            <li><Clock size={16} aria-hidden="true" /> Fresh dishes daily</li>
+            <li><ChefHat size={16} aria-hidden="true" /> Cooked by neighbours</li>
           </ul>
         </Col>
-        <Col xl={5} className="d-none d-xl-block">
+        <Col xl="auto" className="d-none d-xl-block">
           <div className="hero-art" aria-hidden="true">
-            <div className="hero-plate"><Soup size={72} strokeWidth={1.4} /></div>
-            <div className="hero-chip hero-chip-top"><Clock size={16} /> Fresh dishes daily</div>
-            <div className="hero-chip hero-chip-bottom"><ChefHat size={16} /> Cooked by neighbours</div>
+            <div className="hero-plate"><House size={96} strokeWidth={1.3} /></div>
+            <ThaliIcon className="hero-mini-plate hero-mini-plate-orange" />
+            <ThaliIcon className="hero-mini-plate hero-mini-plate-green" />
           </div>
+        </Col>
+        <Col xl="auto" className="hero-actions-col">
+          {tiles}
         </Col>
       </Row>
     </section>
@@ -228,34 +249,6 @@ export default function BrowsePage({
           </Row>
         )}
       </section>
-
-      {!session && (
-        <section className="how-it-works" aria-labelledby="how-title">
-          <h2 id="how-title">How it works</h2>
-          <Row xs={1} md={3} className="g-4">
-            {steps.map(({ icon: Icon, title, text }, index) => (
-              <Col key={title}>
-                <div className="step">
-                  <span className="step-icon"><Icon size={22} aria-hidden="true" /></span>
-                  <h3><span className="visually-hidden">Step {index + 1}: </span>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </Col>
-            ))}
-          </Row>
-          <div className="cook-cta">
-            <Row className="align-items-center g-3">
-                <Col md>
-                  <h2>Love to cook? Share it with your street.</h2>
-                  <p>Post a dish in under a minute, set how many orders you’ll take, and accept each one yourself.</p>
-                </Col>
-                <Col md="auto">
-                  <Button size="lg" href="#kitchen">Post a dish <ArrowRight size={18} aria-hidden="true" /></Button>
-                </Col>
-            </Row>
-          </div>
-        </section>
-      )}
     </div>
   );
 }

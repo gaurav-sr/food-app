@@ -32,7 +32,7 @@ html { font-size: 15px; }
 body { background: var(--bg); -webkit-font-smoothing: antialiased; }
 
 /* Headings use a soft serif, without the playful variation axes. */
-h1, h2, h3, .page-heading h1, .orders-title h1, .section-heading h2, .hero h1, .cook-cta h2,
+h1, h2, h3, .page-heading h1, .orders-title h1, .section-heading h2, .hero-greeting h1,
 .post-card h3, .order-card-title h3, .dish-row-main h3, .receipt-item h3, .modal-title {
   font-family: var(--display-font);
   font-weight: 500;
@@ -41,36 +41,26 @@ h1, h2, h3, .page-heading h1, .orders-title h1, .section-heading h2, .hero h1, .
 }
 .page-heading h1 { font-size: clamp(1.75rem, 3.2vw, 2.35rem); letter-spacing: -.02em; }
 .orders-title h1 { font-size: clamp(1.4rem, 2.6vw, 1.7rem); }
-.section-heading h2, .how-it-works > h2, .cook-cta h2 { font-size: clamp(1.35rem, 2.4vw, 1.65rem); }
+.section-heading h2 { font-size: clamp(1.35rem, 2.4vw, 1.65rem); }
 .post-card h3 { font-size: 1.25rem; }
 .order-card-title h3, .receipt-item h3 { font-size: 1.15rem; }
 .dish-row-main h3 { font-size: 1.05rem; }
-.hero-title { font-size: clamp(1.5rem, 7vw, 2.8rem); }
-@media (min-width: 1200px) { .hero-title { font-size: clamp(2.2rem, 3.4vw, 2.8rem); } }
-.hero-title-lead { font-family: var(--display-font); font-weight: 500; }
-@supports (background-clip: text) or (-webkit-background-clip: text) {
-  .hero-title-lead { background: none; color: var(--primary); -webkit-background-clip: initial; background-clip: initial; }
-}
-.hero-title em { background: none; padding: 0; }
 .eyebrow { color: var(--muted); font-size: .72rem; }
+.hero:not(.hero-greeting) .eyebrow { color: #2f6fbf; font-size: .8rem; } /* landing hero keeps its own look */
 .btn, .segmented button { min-height: 38px; font-size: .875rem; font-weight: 550; border-radius: 9px; }
 .form-control, .form-select { min-height: 40px; font-size: .9375rem; border-color: #d9d4c7; border-radius: 9px; }
 .form-control:focus, .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 .2rem #c9644226; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* Flatter, quieter surfaces */
-.post-card, .order-card, .dish-row, .receipt-item, .kitchen-grid > section, .auth-panel, .empty-state, .step {
+.post-card, .order-card, .dish-row, .receipt-item, .kitchen-grid > section, .auth-panel, .empty-state {
   border-color: var(--line); border-radius: var(--radius); box-shadow: none;
 }
-.post-card:hover, .order-card:hover, .dish-row:hover, .action-tile:hover { transform: none; box-shadow: 0 4px 16px #29261b12; }
+.post-card:hover, .order-card:hover, .dish-row:hover { transform: none; box-shadow: 0 4px 16px #29261b12; }
 .orders-title-icon, .orders-title-icon.kitchen-title-icon { background: var(--primary); box-shadow: none; border-radius: 12px; }
-.action-browse { background: var(--primary); box-shadow: none; }
-.action-post { background: #f4ede4; border-color: var(--line); }
 .segmented { background: var(--hover); }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px #29261b1f; }
 .dish-row-actions .btn-primary { box-shadow: none; }
-.cook-cta { background: #f4ede4; border-color: var(--line); }
-.hero-art { background: #f1ebe0; }
 
 /* App layout: sidebar + content */
 .app-shell { flex-direction: row; min-height: 100vh; }
@@ -232,7 +222,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .dish-deadline { color: var(--text); }
 .dish-deadline.is-urgent { background: var(--tint); color: var(--tint-text); }
-.dish-meta svg, .dish-row-meta svg, .hero-trust svg { color: var(--primary); }
+.dish-meta svg, .dish-row-meta svg { color: var(--primary); }
 
 /* Kitchen dish rows */
 .dish-row::before { background: var(--dish-accent, var(--primary)); }
@@ -261,11 +251,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .order-placed, .success-banner { background: #f4ede4; border: 1px solid var(--line); color: var(--text); }
 .order-placed-icon { color: var(--primary); }
 
-/* Landing tiles and "how it works" icons */
-.action-post { color: var(--text); }
-.action-post .action-icon { color: var(--primary); }
-.step-icon, .col:nth-child(2) .step-icon, .col:nth-child(3) .step-icon { background: var(--tint); color: var(--primary); }
-.hero-art { background: radial-gradient(circle at 30% 25%, #f3dccd, transparent 55%), radial-gradient(circle at 75% 80%, #ece3d2, transparent 60%), #f4efe6; }
 
 /* Signed-in greeting with a single "Post a dish" button */
 .hero-greeting { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
