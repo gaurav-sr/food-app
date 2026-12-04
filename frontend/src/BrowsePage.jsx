@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowRight, BellRing, ChefHat, Clock, CookingPot, HandPlatter, Search, Share2, ShieldCheck, Smartphone, Soup, UtensilsCrossed, X,
+  ArrowRight, BellRing, ChefHat, Clock, CookingPot, HandPlatter, Plus, Search, Share2, ShieldCheck, Smartphone, Soup, UtensilsCrossed, X,
 } from 'lucide-react';
 import { Alert, Button, Card, Col, Form, InputGroup, Placeholder, Row } from 'react-bootstrap';
 import FoodCard from './FoodCard';
@@ -14,7 +14,7 @@ const sorters = {
 const steps = [
   { icon: Search, title: 'Find a dish', text: 'Browse home-cooked meals posted by cooks near you.' },
   { icon: Smartphone, title: 'Order with your mobile', text: 'No account needed — just your number. Up to two orders per dish.' },
-  { icon: BellRing, title: 'Track and pick up', text: 'The cook approves your order and you follow its status until it’s ready.' },
+  { icon: BellRing, title: 'Track and pick up', text: 'The cook accepts your order and you follow its status until it’s ready.' },
 ];
 
 function SkeletonCard() {
@@ -69,11 +69,17 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
 function Hero({ session, dishCount, isLoading, onPostDish }) {
   const tiles = <ActionTiles session={session} dishCount={dishCount} isLoading={isLoading} onPostDish={onPostDish} />;
   if (session) {
+    // Signed in: one clear action. The dish list is right below, so no "Browse dishes" tile.
     return (
-      <section className="hero hero-compact" aria-labelledby="browse-title">
-        <p className="eyebrow">Welcome back</p>
-        <h1 id="browse-title">Hi {session.user.displayName.split(' ')[0]}, what’s cooking?</h1>
-        {tiles}
+      <section className="hero hero-compact hero-greeting" aria-labelledby="browse-title">
+        <div>
+          <p className="eyebrow">Welcome back</p>
+          <h1 id="browse-title">Hi {session.user.displayName.split(' ')[0]}, what’s cooking?</h1>
+          {!isLoading && <p className="hero-lead">{dishCount > 0
+            ? `${dishCount} ${dishCount === 1 ? 'dish is' : 'dishes are'} open for orders below.`
+            : 'Nothing is open for orders right now — share something you’re cooking.'}</p>}
+        </div>
+        <Button className="hero-post" onClick={onPostDish}><Plus size={18} aria-hidden="true" /> Post a dish</Button>
       </section>
     );
   }
@@ -88,7 +94,7 @@ function Hero({ session, dishCount, isLoading, onPostDish }) {
           </p>
           {tiles}
           <ul className="hero-trust" aria-label="Why Good Neighbour">
-            <li><ShieldCheck size={18} aria-hidden="true" /> Cooks approve every order</li>
+            <li><ShieldCheck size={18} aria-hidden="true" /> Cooks accept each order themselves</li>
             <li><Smartphone size={18} aria-hidden="true" /> No sign-up to order</li>
             <li><Share2 size={18} aria-hidden="true" /> Share dishes by link</li>
           </ul>
@@ -200,7 +206,7 @@ export default function BrowsePage({
             <h2>No dishes are open right now</h2>
             <p>Check back soon — or be the first to share something you’re cooking.</p>
             <div className="d-flex flex-wrap gap-2">
-              <Button href="#kitchen"><ChefHat size={18} aria-hidden="true" /> Post a dish</Button>
+              {!session && <Button href="#kitchen"><ChefHat size={18} aria-hidden="true" /> Post a dish</Button>}
               <Button variant="outline-secondary" onClick={onRetry}>Refresh</Button>
             </div>
           </div>
@@ -241,7 +247,7 @@ export default function BrowsePage({
             <Row className="align-items-center g-3">
                 <Col md>
                   <h2>Love to cook? Share it with your street.</h2>
-                  <p>Post a dish in under a minute, set how many orders you’ll take, and approve each one yourself.</p>
+                  <p>Post a dish in under a minute, set how many orders you’ll take, and accept each one yourself.</p>
                 </Col>
                 <Col md="auto">
                   <Button size="lg" href="#kitchen">Post a dish <ArrowRight size={18} aria-hidden="true" /></Button>

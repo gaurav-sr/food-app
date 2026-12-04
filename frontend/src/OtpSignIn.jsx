@@ -5,6 +5,9 @@ import { API_BASE_URL, request } from './api';
 
 const AUTH_URL = `${API_BASE_URL}/auth`;
 const RESEND_SECONDS = 30;
+// Codes the backend sends are this long. The form submits itself as soon as this many digits are in.
+// Change it (or set VITE_OTP_LENGTH) if the SMS provider sends longer codes; the backend accepts 4–8 digits.
+const OTP_LENGTH = Number(import.meta.env.VITE_OTP_LENGTH ?? 4);
 
 /**
  * Two-step sign-in: enter a mobile number, then the one-time code sent to it. Existing accounts are
@@ -21,6 +24,7 @@ export default function OtpSignIn({ notice, onSignedIn, compact = false, actionL
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const otpInput = useRef(null);
+  const verifyForm = useRef(null);
 
   useEffect(() => {
     if (resendIn <= 0) return undefined;
@@ -31,6 +35,22 @@ export default function OtpSignIn({ notice, onSignedIn, compact = false, actionL
   useEffect(() => {
     if (challenge) otpInput.current?.focus();
   }, [challenge]);
+
+  // Submit as soon as the full code is entered or pasted. A new user still needs to type a name first,
+  // so in that case move to the name field instead.
+  useEffect(() => {
+    const form = verifyForm.current;
+    if (!form || otp.length !== OTP_LENGTH) return;
+    if (form.checkValidity()) form.requestSubmit();
+    else form.querySelector(':invalid:not(fieldset)')?.focus();
+  }, [otp]);
+
+  function pasteCode(event) {
+    const digits = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 8);
+    if (!digits) return;
+    event.preventDefault();
+    setOtp(digits);
+  }
 
   async function sendCode(number) {
     setBusy(true);
@@ -54,6 +74,7 @@ export default function OtpSignIn({ notice, onSignedIn, compact = false, actionL
 
   async function verify(event) {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const body = { mobileNumber: challenge.mobileNumber, otp };
     if (challenge.newUser) body.displayName = form.get('displayName').trim();
@@ -99,7 +120,7 @@ export default function OtpSignIn({ notice, onSignedIn, compact = false, actionL
           </Button>
         </Form>
       ) : (
-        <Form onSubmit={verify}>
+        <Form ref={verifyForm} onSubmit={verify}>
           <Button variant="link" className="otp-back" onClick={() => { setChallenge(null); setError(''); }}>
             <ArrowLeft size={16} aria-hidden="true" /> Change number
           </Button>
@@ -110,7 +131,7 @@ export default function OtpSignIn({ notice, onSignedIn, compact = false, actionL
             <Form.Label>One-time code</Form.Label>
             <Form.Control ref={otpInput} className="otp-input" name="otp" inputMode="numeric" autoComplete="one-time-code"
               pattern="[0-9]{4,8}" minLength="4" maxLength="8" required value={otp}
-              onChange={(event) => setOtp(event.target.value.replace(/\D/g, ''))} />
+              onChange={(event) => setOtp(event.target.value.replace(/\D/g, ''))} onPaste={pasteCode} />
           </Form.Group>
           {import.meta.env.DEV && <p className="field-hint">Testing: the code is 1111.</p>}
           {challenge.newUser && (

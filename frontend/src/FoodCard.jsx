@@ -4,9 +4,9 @@ import { Badge, Button, Card, Form } from 'react-bootstrap';
 import { FOOD_URL, request } from './api';
 import CopyLink, { foodLink } from './CopyLink';
 import OtpSignIn from './OtpSignIn';
+import { compactDate, fullDateTime } from './dates';
 
 const priceFormat = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export default function FoodCard({ post, session, onSessionExpired, onSignIn, onOrderPlaced, now }) {
   const [ordering, setOrdering] = useState(false);
@@ -73,7 +73,7 @@ export default function FoodCard({ post, session, onSessionExpired, onSignIn, on
           {post.servingsPerOrder != null && <li><Users size={15} aria-hidden="true" />
             {post.servingsPerOrder} {post.servingsPerOrder === 1 ? 'serving' : 'servings'} per order</li>}
           {post.orderAcceptUntil && <li><CalendarClock size={15} aria-hidden="true" />
-            Order by <time dateTime={post.orderAcceptUntil}>{dateFormat.format(new Date(post.orderAcceptUntil))}</time></li>}
+            Order by <time dateTime={post.orderAcceptUntil} title={fullDateTime(post.orderAcceptUntil)}>{compactDate(post.orderAcceptUntil)}</time></li>}
           {ownPost && <li><Package size={15} aria-hidden="true" /> {post.remainingOrders} orders remaining</li>}
         </ul>
         <div className="dish-actions">
@@ -98,7 +98,7 @@ export default function FoodCard({ post, session, onSessionExpired, onSignIn, on
           {session ? <>
             <p className="field-hint">
               Ordering as <strong>{session.user.displayName}</strong> ({session.user.mobileNumber}).
-              The cook will see this number and needs to approve your order.
+              The cook will see this number and needs to accept your order.
             </p>
             {orderError && <p className="dish-feedback action-error" role="alert">{orderError}</p>}
             <Button disabled={ordering} onClick={() => placeOrder(session)}>

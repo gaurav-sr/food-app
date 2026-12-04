@@ -1,34 +1,41 @@
 import { useEffect, useState } from 'react';
 import {
   Check, ChefHat, Clock, CookingPot, Eye, EyeOff, History, Inbox, Package, PackageCheck, PartyPopper, Phone, Plus,
-  RefreshCw, Soup, Tag, Trash2, X,
+  Soup, Tag, Trash2, X,
 } from 'lucide-react';
 import { Alert, Badge, Button } from 'react-bootstrap';
 import { API_BASE_URL, FOOD_URL, request } from './api';
 import { orderLabels } from './OrderReceipts';
 import CopyLink, { foodLink } from './CopyLink';
 import { dishHue } from './FoodCard';
+import { notify } from './toast';
+import { startLiveUpdates, UpdatedAt } from './live';
+import { compactDate, fullDateTime } from './dates';
 
 const ORDERS_URL = `${API_BASE_URL}/cook/orders`;
 const orderActions = {
-  PENDING: [['APPROVED', 'Approve'], ['DECLINED', 'Decline']],
+  PENDING: [['APPROVED', 'Accept'], ['DECLINED', 'Decline']],
   APPROVED: [['IN_PROGRESS', 'Start preparing']],
   IN_PROGRESS: [['READY', 'Mark ready']],
 };
+const toastFor = {
+  APPROVED: 'Order accepted', DECLINED: 'Order declined', IN_PROGRESS: 'Marked as preparing', READY: 'Marked ready for pickup',
+};
 const actionIcons = { APPROVED: Check, DECLINED: X, IN_PROGRESS: CookingPot, READY: PackageCheck };
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const priceFormat = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });
 
-export default function CookPanel({ token, revision, onPostUpdated, onSessionExpired, onCookLoaded, show, onPublish, published }) {
+export default function CookPanel({
+  token, revision, onPostUpdated, onSessionExpired, onCookLoaded, show, onPublish, published, onPendingCount,
+}) {
   const [posts, setPosts] = useState([]);
   const [orders, setOrders] = useState([]);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [tab, setTab] = useState('posts');
   const [deleteId, setDeleteId] = useState(null);
+  const [updatedAt, setUpdatedAt] = useState(null);
 
   useEffect(() => {
     // After a dish is posted, show it at the top of My dishes.
@@ -38,7 +45,7 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
   useEffect(() => {
     if (busy) return;
     const controller = new AbortController();
-    const options = { token, signal: controller.signal, fallback: 'Could not load your kitchen. Try refreshing.' };
+    const options = { token, signal: controller.signal, fallback: 'Could not load your kitchen.' };
 
     let fetching = false;
 
@@ -54,6 +61,8 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
         if (controller.signal.aborted) return;
         setPosts(ownedPosts);
         setOrders(incomingOrders);
+        setUpdatedAt(Date.now());
+        setError('');
         onCookLoaded(token, ownedPosts.length > 0 || incomingOrders.length > 0);
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -69,18 +78,23 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
     }
 
     load();
-    const timer = show ? window.setInterval(() => load(true), 15000) : null;
+    // Keep checking while the cook is on other pages too, so the menu can show new orders.
+    const stopLive = startLiveUpdates(() => load(true), show ? 15000 : 30000);
     return () => {
       controller.abort();
-      if (timer !== null) window.clearInterval(timer);
+      stopLive();
     };
   }, [token, revision, reload, show, busy, onSessionExpired, onCookLoaded]);
+
+  const pendingCount = orders.filter((order) => order.status === 'PENDING').length;
+  useEffect(() => {
+    onPendingCount?.(pendingCount);
+  }, [pendingCount, onPendingCount]);
 
   async function updateStatus(id, status, success, isPost) {
     const baseUrl = isPost ? FOOD_URL : ORDERS_URL;
     setBusy(true);
     setError('');
-    setMessage('');
     try {
       await request(`${baseUrl}/${id}/status`, {
         token,
@@ -92,7 +106,7 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
         },
         fallback: 'Could not update the status. Please try again.',
       });
-      setMessage(success);
+      notify(success);
       setDeleteId(null);
       if (isPost) {
         setPosts((current) => status === 'DELETED'
@@ -139,7 +153,9 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
             <p>Share your dishes and keep track of every order.</p>
           </div>
         </div>
-        <Button className="kitchen-post" onClick={onPublish}><Plus size={18} aria-hidden="true" /> Post a dish</Button>
+        {(loading || posts.length > 0) && (
+          <Button className="kitchen-post d-lg-none" onClick={onPublish}><Plus size={18} aria-hidden="true" /> Post a dish</Button>
+        )}
       </header>
 
       {published && posts.some((post) => post.id === published.id && post.status === 'ACTIVE') && (
@@ -161,13 +177,14 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
             </button>
           ))}
         </div>
-        <Button variant="outline-secondary" size="sm" disabled={loading || busy} onClick={() => {
+        <UpdatedAt time={updatedAt} />
+      </div>
+      {error && <Alert variant="warning">
+        {error} <Button variant="link" className="p-0 align-baseline" onClick={() => {
           setError('');
           setReload((value) => value + 1);
-        }} aria-label="Refresh"><RefreshCw size={15} aria-hidden="true" /> <span className="refresh-label">Refresh</span></Button>
-      </div>
-      {error && <Alert variant="warning">{error}</Alert>}
-      {message && <p className="kitchen-message" role="status">{message}</p>}
+        }}>Try again</Button>
+      </Alert>}
       {loading && <p role="status" className="text-body-secondary">Loading your kitchen…</p>}
 
       {tab === 'posts' ? (
@@ -197,7 +214,7 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
                     <span><Package size={14} aria-hidden="true" /> {post.remainingOrders} of {post.maxOrders} left</span>
                     {post.price != null && <span><Tag size={14} aria-hidden="true" /> {priceFormat.format(post.price)}</span>}
                     {post.orderAcceptUntil && <span><Clock size={14} aria-hidden="true" />
-                      {closed ? 'Closed ' : 'Until '}{dateFormat.format(new Date(post.orderAcceptUntil))}</span>}
+                      {closed ? 'Closed ' : 'Until '}<time dateTime={post.orderAcceptUntil} title={fullDateTime(post.orderAcceptUntil)}>{compactDate(post.orderAcceptUntil)}</time></span>}
                   </p>
                 </div>
                 <div className="dish-row-actions">
@@ -205,15 +222,15 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
                     <>
                       <span className="dish-confirm">Delete for good?</span>
                       <Button size="sm" variant="danger" disabled={busy || loading}
-                        onClick={() => updateStatus(post.id, 'DELETED', 'Dish deleted.', true)}>Delete</Button>
+                        onClick={() => updateStatus(post.id, 'DELETED', 'Dish deleted', true)}>Delete</Button>
                       <Button size="sm" variant="outline-secondary" disabled={busy} onClick={() => setDeleteId(null)}>Cancel</Button>
                     </>
                   ) : (
                     <>
                       <Button size="sm" variant="outline-secondary" disabled={busy || loading} onClick={() =>
                         post.status === 'ACTIVE'
-                          ? updateStatus(post.id, 'INACTIVE', 'Dish hidden from the community.', true)
-                          : updateStatus(post.id, 'ACTIVE', 'Dish visible in the community.', true)}>
+                          ? updateStatus(post.id, 'INACTIVE', 'Dish hidden from neighbours', true)
+                          : updateStatus(post.id, 'ACTIVE', 'Dish visible to neighbours again', true)}>
                         {post.status === 'ACTIVE'
                           ? <><EyeOff size={15} aria-hidden="true" /> Deactivate</>
                           : <><Eye size={15} aria-hidden="true" /> Reactivate</>}
@@ -254,7 +271,7 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
                     {order.mobileNumber && <span><Phone size={14} aria-hidden="true" />
                       <a href={`tel:${order.mobileNumber}`}>{order.mobileNumber}</a></span>}
                     <span><Clock size={14} aria-hidden="true" />
-                      <time dateTime={order.createdAt}>{dateFormat.format(new Date(order.createdAt))}</time></span>
+                      <time dateTime={order.createdAt} title={fullDateTime(order.createdAt)}>{compactDate(order.createdAt)}</time></span>
                     <span className="order-ref">#{order.id.slice(0, 8)}</span>
                   </p>
                 </div>
@@ -266,7 +283,7 @@ export default function CookPanel({ token, revision, onPostUpdated, onSessionExp
                         <Button key={next} type="button" size="sm"
                           variant={next === 'DECLINED' ? 'outline-danger' : 'primary'}
                           disabled={busy || loading} onClick={() =>
-                            updateStatus(order.id, next, `Order updated: ${orderLabels[next]}.`, false)}>
+                            updateStatus(order.id, next, toastFor[next], false)}>
                           <Icon size={15} aria-hidden="true" /> {label}
                         </Button>
                       );
