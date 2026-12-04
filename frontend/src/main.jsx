@@ -6,6 +6,7 @@ import '@fontsource-variable/fraunces/full.css';
 import '@fontsource-variable/fraunces/full-italic.css';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import './styles.css';
+import './theme-claude.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

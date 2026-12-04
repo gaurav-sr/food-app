@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Share2 } from 'lucide-react';
 import { Button, Form } from 'react-bootstrap';
+import { notify } from './toast';
 
 export default function CopyLink({ url, label = 'Copy link', size }) {
   const [result, setResult] = useState('');
@@ -9,6 +10,7 @@ export default function CopyLink({ url, label = 'Copy link', size }) {
     try {
       await navigator.clipboard.writeText(url);
       setResult('copied');
+      notify('Link copied — paste it anywhere to share');
     } catch {
       setResult('manual');
     }
@@ -18,7 +20,6 @@ export default function CopyLink({ url, label = 'Copy link', size }) {
     <Button variant="outline-secondary" size={size} onClick={copy}>
       {result === 'copied' ? <Check size={15} aria-hidden="true" /> : <Share2 size={15} aria-hidden="true" />} {label}
     </Button>
-    {result === 'copied' && <span className="dish-feedback" role="status">Link copied.</span>}
     {result === 'manual' && <Form.Control className="share-input" size={size} aria-label={label} value={url}
       readOnly onFocus={(event) => event.target.select()} />}
   </div>;

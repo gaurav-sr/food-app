@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
-  ClipboardList, Clock, CookingPot, PackageCheck, PartyPopper, RefreshCw, Send, ShoppingBag, Soup, ThumbsUp, XCircle,
+  ClipboardList, Clock, CookingPot, PackageCheck, PartyPopper, Send, ShoppingBag, Soup, ThumbsUp, XCircle,
 } from 'lucide-react';
 import { Alert, Badge, Button, Card, Col, Placeholder, Row } from 'react-bootstrap';
 import { API_BASE_URL, request } from './api';
 import OtpSignIn from './OtpSignIn';
+import { startLiveUpdates, UpdatedAt } from './live';
 
 export const orderLabels = {
-  PENDING: 'Pending approval',
-  APPROVED: 'Approved',
+  PENDING: 'Pending acceptance',
+  APPROVED: 'Accepted',
   DECLINED: 'Declined',
   IN_PROGRESS: 'In progress',
   READY: 'Ready for pickup',
@@ -24,6 +25,7 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState(null);
   const source = accountToken ? 'account' : trackingToken ? 'link' : null;
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
           ? await request(`${API_BASE_URL}/orders/mine`, {
             token: accountToken,
             signal: run.signal,
-            fallback: 'Could not load your orders. Try refreshing.',
+            fallback: 'Could not load your orders.',
           })
           : [await request(`${API_BASE_URL}/orders/track/${encodeURIComponent(trackingToken)}`, {
             signal: run.signal,
@@ -49,18 +51,19 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
         if (!run.signal.aborted) {
           setOrders(result);
           setError('');
+          setUpdatedAt(Date.now());
         }
       } catch (loadError) {
         if (run.signal.aborted) return;
         if (loadError.status === 401 && source === 'account') onSessionExpired(accountToken);
-        else setError(loadError instanceof TypeError ? 'Could not reach the server. Check your connection and refresh.' : loadError.message);
+        else setError(loadError instanceof TypeError ? 'Could not reach the server. Check your connection.' : loadError.message);
       }
     }
 
     load();
-    const timer = window.setInterval(load, REFRESH_MS);
+    const stopLive = startLiveUpdates(load, REFRESH_MS);
     return () => {
-      window.clearInterval(timer);
+      stopLive();
       controller?.abort();
     };
   }, [source, accountToken, trackingToken, onSessionExpired, refresh]);
@@ -82,9 +85,7 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
             <p>Follow your food from the cook’s kitchen to your table.</p>
           </div>
         </div>
-        {source && <Button variant="outline-secondary" size="sm" onClick={() => setRefresh((value) => value + 1)}>
-          <RefreshCw size={15} aria-hidden="true" /> Refresh
-        </Button>}
+        {source && <UpdatedAt time={updatedAt} />}
       </header>
 
       {(counts.active > 0 || counts.ready > 0) && (
@@ -103,7 +104,9 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
           </div>
         </div>
       )}
-      {error && <Alert variant="warning">{error}</Alert>}
+      {error && <Alert variant="warning">
+        {error} <Button variant="link" className="p-0 align-baseline" onClick={() => setRefresh((value) => value + 1)}>Try again</Button>
+      </Alert>}
 
       {!source && (
         <div className="orders-sign-in">
@@ -148,7 +151,7 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
 
 const STEPS = [
   { status: 'PENDING', label: 'Requested', icon: Send },
-  { status: 'APPROVED', label: 'Approved', icon: ThumbsUp },
+  { status: 'APPROVED', label: 'Accepted', icon: ThumbsUp },
   { status: 'IN_PROGRESS', label: 'Cooking', icon: CookingPot },
   { status: 'READY', label: 'Ready', icon: PackageCheck },
 ];

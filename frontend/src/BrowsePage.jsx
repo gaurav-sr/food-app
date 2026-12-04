@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Search, Soup, UtensilsCrossed, X,
+  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Plus, Search, Soup, UtensilsCrossed, X,
 } from 'lucide-react';
 import { Alert, Button, Card, Col, Form, InputGroup, Placeholder, Row } from 'react-bootstrap';
 import FoodCard from './FoodCard';
@@ -92,11 +92,17 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
 function Hero({ session, dishCount, isLoading, onPostDish }) {
   const tiles = <ActionTiles session={session} dishCount={dishCount} isLoading={isLoading} onPostDish={onPostDish} />;
   if (session) {
+    // Signed in: one clear action. The dish list is right below, so no "Browse dishes" tile.
     return (
-      <section className="hero hero-compact" aria-labelledby="browse-title">
-        <p className="eyebrow">Welcome back</p>
-        <h1 id="browse-title">Hi {session.user.displayName.split(' ')[0]}, what’s cooking?</h1>
-        {tiles}
+      <section className="hero hero-compact hero-greeting" aria-labelledby="browse-title">
+        <div>
+          <p className="eyebrow">Welcome back</p>
+          <h1 id="browse-title">Hi {session.user.displayName.split(' ')[0]}, what’s cooking?</h1>
+          {!isLoading && <p className="hero-lead">{dishCount > 0
+            ? `${dishCount} ${dishCount === 1 ? 'dish is' : 'dishes are'} open for orders below.`
+            : 'Nothing is open for orders right now — share something you’re cooking.'}</p>}
+        </div>
+        <Button className="hero-post" onClick={onPostDish}><Plus size={18} aria-hidden="true" /> Post a dish</Button>
       </section>
     );
   }
@@ -221,7 +227,7 @@ export default function BrowsePage({
             <h2>No dishes are open right now</h2>
             <p>Check back soon — or be the first to share something you’re cooking.</p>
             <div className="d-flex flex-wrap gap-2">
-              <Button href="#kitchen"><ChefHat size={18} aria-hidden="true" /> Post a dish</Button>
+              {!session && <Button href="#kitchen"><ChefHat size={18} aria-hidden="true" /> Post a dish</Button>}
               <Button variant="outline-secondary" onClick={onRetry}>Refresh</Button>
             </div>
           </div>

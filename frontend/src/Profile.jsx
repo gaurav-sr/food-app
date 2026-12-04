@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { Button, Card, Form } from 'react-bootstrap';
 import { API_BASE_URL, request } from './api';
+import { notify } from './toast';
 
 export default function Profile({ session, onUpdate, onSessionExpired, onLogout }) {
   const { user, token } = session;
   const [email, setEmail] = useState(user.email ?? '');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   async function saveEmail(event) {
     event.preventDefault();
     setSaving(true);
-    setMessage('');
     setError('');
     try {
       const updatedUser = await request(`${API_BASE_URL}/auth/me`, {
@@ -24,7 +23,7 @@ export default function Profile({ session, onUpdate, onSessionExpired, onLogout 
       });
       setEmail(updatedUser.email);
       onUpdate(token, updatedUser);
-      setMessage('Email saved.');
+      notify('Email saved');
     } catch (error) {
       if (error.status === 401) onSessionExpired(token);
       else setError(error.message);
@@ -46,8 +45,7 @@ export default function Profile({ session, onUpdate, onSessionExpired, onLogout 
             {saving ? 'Saving…' : user.email ? 'Update email' : 'Add email'}
           </Button>
         </Form>
-        {error && <p role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
         <Button variant="outline-secondary" className="align-self-start" onClick={onLogout}>Sign out</Button>
       </Card>
     </section>
