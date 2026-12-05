@@ -64,7 +64,7 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
         }}>
           <span className="action-icon"><CookingPot size={20} aria-hidden="true" /></span>
           <span className="action-text">
-            <strong>{session ? 'Post a dish' : 'Love to cook?'}</strong>
+            <strong>{session ? <><span className="tile-lead">Post a</span> <em>dish</em></> : <><span className="tile-lead">Love to</span> <em>cook?</em></>}</strong>
             <span>{session ? 'Share what you’re cooking tonight' : 'Share it with your street'}</span>
           </span>
           <ArrowRight className="action-arrow" size={18} aria-hidden="true" />
@@ -77,7 +77,7 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
         }}>
           <span className="action-icon"><UtensilsCrossed size={20} aria-hidden="true" /></span>
           <span className="action-text">
-            <strong>On the table today</strong>
+            <strong><span className="tile-lead">On the table</span> <em>today</em></strong>
             <span>{isLoading ? 'Find home-cooked food near you'
               : dishCount > 0 ? `${dishCount} ${dishCount === 1 ? 'dish' : 'dishes'} open for orders now`
                 : 'See what neighbours are cooking'}</span>
@@ -190,8 +190,10 @@ export default function BrowsePage({
       <section id="dishes" className="dishes" aria-labelledby="dishes-title">
         <div className="section-heading">
           <div>
-            <h2 id="dishes-title">On the table today</h2>
-            <p className="text-body-secondary mb-0" role="status">
+            <p className="eyebrow"><UtensilsCrossed size={16} aria-hidden="true" /> Fresh from neighbours’ kitchens</p>
+            <h2 id="dishes-title" className="dishes-title"><span className="hero-title-lead">On the table</span> <em>today</em></h2>
+            <p className="dishes-count mb-0" role="status">
+              <Clock size={16} aria-hidden="true" />
               {showSkeleton ? 'Loading dishes…' : feedError ? 'Dishes couldn’t be loaded.'
                 : `${filtered.length} ${filtered.length === 1 ? 'dish' : 'dishes'} open for orders`}
             </p>
@@ -222,11 +224,15 @@ export default function BrowsePage({
             {[0, 1, 2].map((key) => <Col key={key}><SkeletonCard /></Col>)}
           </Row>
         ) : feedError ? null : posts.length === 0 ? (
-          <div className="empty-state">
-            <Soup size={36} aria-hidden="true" />
-            <h2>No dishes are open right now</h2>
+          <div className="empty-state dishes-empty">
+            <div className="dishes-empty-art" aria-hidden="true">
+              <div className="hero-plate"><Soup size={44} strokeWidth={1.4} /></div>
+              <ThaliIcon className="hero-mini-plate hero-mini-plate-orange" />
+              <ThaliIcon className="hero-mini-plate hero-mini-plate-green" />
+            </div>
+            <h2>No dishes are open <em>right now</em></h2>
             <p>Check back soon — or be the first to share something you’re cooking.</p>
-            <div className="d-flex flex-wrap gap-2">
+            <div className="d-flex flex-wrap justify-content-center gap-2">
               {!session && <Button href="#kitchen"><ChefHat size={18} aria-hidden="true" /> Post a dish</Button>}
               <Button variant="outline-secondary" onClick={onRetry}>Refresh</Button>
             </div>
