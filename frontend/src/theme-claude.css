@@ -2,14 +2,16 @@
 :root {
   --primary: #c96442;
   --primary-dark: #a9502f;
-  --bg: #faf9f5;
-  --sidebar-bg: #f3f1ea;
+  --bg-top: #e1e8d4;          /* page background: sage green, fading top to bottom */
+  --bg: #d6dfc7;
+  --bg-bottom: #c9d4b8;
+  --sidebar-bg: #c8d3b6;
   --surface: #ffffff;
   --text: #29261b;
-  --muted: #6b675c;
-  --line: #e8e4d9;
-  --hover: #ebe8df;
-  --selected: #e5e1d6;
+  --muted: #4c5243;
+  --line: #b9c5a5;
+  --hover: #ccd6bb;
+  --selected: #bfcbab;
   --radius: 12px;
   --sidebar-width: 264px;
   --ui-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -29,7 +31,7 @@
   background: var(--bg);
 }
 html { font-size: 15px; }
-body { background: var(--bg); -webkit-font-smoothing: antialiased; }
+body { background: linear-gradient(170deg, var(--bg-top) 0%, var(--bg) 55%, var(--bg-bottom) 100%) fixed var(--bg); -webkit-font-smoothing: antialiased; }
 
 /* Headings use a soft serif, without the playful variation axes. */
 h1, h2, h3, .page-heading h1, .orders-title h1, .section-heading h2, .hero-greeting h1,
@@ -342,9 +344,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .dishes-count svg { color: var(--primary); }
 
 .browse .empty-state.dishes-empty {
-  gap: 14px; border-color: #dfe7f1;
-  background: radial-gradient(circle at 18% 12%, #ffe6d0, transparent 45%),
-    radial-gradient(circle at 85% 90%, #dcf2e3, transparent 50%), #f3f7fc;
+  gap: 14px; border-color: #b9c5a5;
+  background: radial-gradient(circle at 18% 12%, #ffdcb8, transparent 45%),
+    radial-gradient(circle at 85% 90%, #fff0b8, transparent 50%), #fffaf0;
 }
 .dishes-empty-art { position: relative; width: 170px; aspect-ratio: 1; display: grid; place-items: center; margin-bottom: 4px; }
 .dishes-empty-art .hero-plate { color: var(--primary); }
@@ -390,3 +392,82 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* A little more room between "Home Food" and "From Home". */
 .hero h1.hero-title { line-height: 1.2; }
+
+/* ---------- Landing hero fills the screen: title top left, plate below it, links bottom right ---------- */
+.hero-landing {
+  display: grid; gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "intro" "craving" "art" "actions";
+}
+.hero-craving { grid-area: craving; }
+.hero-craving .craving { margin-top: 0; }
+/* Wider screens: the craving box sits top right, beside the title. */
+@media (min-width: 992px) {
+  .hero-landing {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "intro craving" "art art" "actions actions";
+    column-gap: 40px;
+  }
+  .hero-craving { align-self: end; }
+}
+/* The plate fills all the room between the title and the links (up to 440px), so it's as big as the screen allows. */
+.hero-landing .hero-art-wrap { align-self: stretch; justify-self: stretch; min-height: 0; display: grid; place-items: center; }
+.hero-landing .hero-actions-col { justify-self: end; }
+.hero-landing .hero-art { height: 100%; width: auto; max-width: 88vw; max-height: 440px; min-height: 110px; }
+.hero-landing .hero-plate { width: 62%; }
+.hero-landing .hero-mini-plate { width: 22%; height: auto; aspect-ratio: 1; }
+.hero-landing .hero-plate svg { width: 55%; height: auto; }
+.hero-intro { grid-area: intro; }
+/* One size for the hero title and both link titles. */
+.hero-landing { --hero-type: clamp(1.5rem, 8.5vw, 3rem); }
+.hero-landing .hero-title,
+.hero-landing .action-text strong { font-size: var(--hero-type); }
+.hero-landing .action-text strong .tile-lead { font-size: 1em; }
+/* Links stack with their icons lined up, as one block pinned to the right. */
+.hero-landing .action-tiles { display: grid; gap: 14px; margin: 0; width: max-content; max-width: 100%; }
+.hero-landing .action-tiles > * { width: auto; max-width: 100%; padding: 0; margin: 0; flex: none; }
+.hero-art-wrap { grid-area: art; }
+.hero-landing .hero-actions-col { grid-area: actions; }
+.hero-landing .hero-art { margin-inline: 0; }
+@media (min-width: 768px) {
+  .hero-landing { --hero-type: clamp(2rem, min(4.2vw, 6vh), 3.4rem); }
+}
+
+/* Home page: top bar + hero + footer fill exactly one screen (the hero takes whatever is left). */
+.app-shell.is-home { min-height: 100vh; min-height: 100dvh; }
+.app-shell.is-home .app-content { flex: 1; min-height: 0; }
+.app-shell.is-home .app-main { display: flex; flex-direction: column; padding-bottom: 12px; }
+.app-shell.is-home .app-main > .browse { flex: 1; display: flex; flex-direction: column; }
+.app-shell.is-home .hero-landing { flex: 1; padding-bottom: 12px; }
+.app-shell.is-home .site-footer { padding: 12px 0; }
+
+/* ---------- Landing: "What are you craving today?" ---------- */
+.craving { margin-top: 18px; max-width: 440px; display: grid; gap: 8px; }
+.craving-label { font-size: .9rem; font-weight: 650; color: var(--text); }
+.craving-field { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 18px #29261b14; }
+.craving-field:focus-within { border-color: #2f6fbf; box-shadow: 0 0 0 3px #2f6fbf2e, 0 6px 18px #29261b14; }
+.craving-field input { flex: 1; min-width: 0; min-height: 40px; border: 0; outline: 0; background: transparent; font-size: .95rem; color: var(--text); }
+.craving-field input::placeholder { color: #8b8778; }
+.craving-send { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px;
+  background: #2f6fbf; color: #fff; font-size: .875rem; font-weight: 600; }
+.craving-send:hover:not(:disabled) { background: #275d9f; }
+.craving-send:disabled { opacity: .5; }
+.craving-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.craving-ideas button { min-height: 30px; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: #ffffffa6; color: var(--text); font-size: .8rem; font-weight: 550; }
+.craving-ideas button:hover { background: #fff; border-color: #2f6fbf66; color: #2f6fbf; }
+.craving-sent { grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: 14px;
+  background: #ffffffcc; border: 1px solid var(--line); font-size: .9rem; }
+.craving-sent > svg { color: #e8792b; }
+.craving-change { border: 0; background: transparent; color: #2f6fbf; font-weight: 600; font-size: .85rem; padding: 4px 6px; border-radius: 8px; }
+.craving-change:hover { background: var(--hover); }
+@media (hover: none) { .craving-ideas button { min-height: 36px; } .craving-send, .craving-field input { min-height: 44px; } }
+@media (max-width: 399.98px) { .craving-send-text { display: none; } .craving-send { padding: 0 12px; } }
+
+/* Short phones: drop the plate, the small label and the two highlights so everything still fits on one screen. */
+@media (max-width: 767.98px) and (max-height: 760px) {
+  .hero-landing .hero-art-wrap, .hero-landing .hero-highlights, .hero-landing .hero-intro .eyebrow { display: none; }
+}

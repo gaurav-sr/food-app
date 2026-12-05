@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Plus, Search, Soup, UtensilsCrossed, X,
+  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Plus, Search, Send, Soup, Sparkles, UtensilsCrossed, X,
 } from 'lucide-react';
 import { Alert, Button, Card, Col, Form, InputGroup, Placeholder, Row } from 'react-bootstrap';
 import FoodCard from './FoodCard';
+import { notify } from './toast';
 
 const sorters = {
   closing: (a, b) => Date.parse(a.orderAcceptUntil) - Date.parse(b.orderAcceptUntil),
@@ -53,7 +54,7 @@ function SkeletonCard() {
   );
 }
 
-function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
+function ActionTiles({ session, dishCount, isLoading, onPostDish, onBrowse }) {
   return (
     <Row xs={1} className="g-2 action-tiles">
       <Col>
@@ -73,7 +74,7 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
       <Col>
         <a className="action-tile action-browse" href="#dishes" onClick={(event) => {
           event.preventDefault();
-          document.getElementById('dishes')?.scrollIntoView({ behavior: 'smooth' });
+          onBrowse();
         }}>
           <span className="action-icon"><UtensilsCrossed size={20} aria-hidden="true" /></span>
           <span className="action-text">
@@ -89,8 +90,52 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish }) {
   );
 }
 
-function Hero({ session, dishCount, isLoading, onPostDish }) {
-  const tiles = <ActionTiles session={session} dishCount={dishCount} isLoading={isLoading} onPostDish={onPostDish} />;
+const cravingIdeas = ['Rajma chawal', 'Fresh rotis', 'Biryani', 'Something sweet'];
+
+// "What are you craving?" — lets a visitor say what food they'd like. UI only for now: nothing is saved yet.
+function CravingBox() {
+  const [craving, setCraving] = useState('');
+  const [sent, setSent] = useState('');
+
+  function submit(event) {
+    event.preventDefault();
+    const text = craving.trim();
+    if (!text) return;
+    setSent(text);
+    notify('Thanks — neighbours who cook will see what you’re craving');
+  }
+
+  if (sent) {
+    return (
+      <div className="craving craving-sent" role="status">
+        <Sparkles size={18} aria-hidden="true" />
+        <p className="mb-0">Got it — you’re craving <strong>{sent}</strong>. We’ll let neighbours who cook know.</p>
+        <button type="button" className="craving-change" onClick={() => { setCraving(sent); setSent(''); }}>Change</button>
+      </div>
+    );
+  }
+
+  return (
+    <form className="craving" onSubmit={submit}>
+      <label htmlFor="craving-input" className="craving-label">What are you craving today?</label>
+      <div className="craving-field">
+        <input id="craving-input" type="text" value={craving} maxLength={120} autoComplete="off"
+          placeholder="e.g. home-style dal, fresh rotis…" onChange={(event) => setCraving(event.target.value)} />
+        <button type="submit" className="craving-send" disabled={!craving.trim()} aria-label="Tell neighbours">
+          <Send size={17} aria-hidden="true" /><span className="craving-send-text">Ask</span>
+        </button>
+      </div>
+      <div className="craving-ideas" aria-label="Ideas">
+        {cravingIdeas.map((idea) => (
+          <button type="button" key={idea} onClick={() => setCraving(idea)}>{idea}</button>
+        ))}
+      </div>
+    </form>
+  );
+}
+
+function Hero({ session, dishCount, isLoading, onPostDish, onBrowse }) {
+  const tiles = <ActionTiles session={session} dishCount={dishCount} isLoading={isLoading} onPostDish={onPostDish} onBrowse={onBrowse} />;
   if (session) {
     // Signed in: one clear action. The dish list is right below, so no "Browse dishes" tile.
     return (
@@ -107,27 +152,28 @@ function Hero({ session, dishCount, isLoading, onPostDish }) {
     );
   }
   return (
-    <section className="hero" aria-labelledby="browse-title">
-      <Row className="align-items-start align-items-xl-center justify-content-xl-between g-4 gx-xl-5">
-        <Col xl="auto">
-          <p className="eyebrow"><HandPlatter size={16} aria-hidden="true" /> Home cooking, shared locally</p>
-          <h1 id="browse-title" className="hero-title"><span className="hero-title-lead">Home Food</span><br /><em>From Home</em></h1>
-          <ul className="hero-highlights">
-            <li><Clock size={16} aria-hidden="true" /> Fresh dishes daily</li>
-            <li><ChefHat size={16} aria-hidden="true" /> Cooked by neighbours</li>
-          </ul>
-        </Col>
-        <Col xl="auto" className="d-none d-xl-block">
-          <div className="hero-art" aria-hidden="true">
-            <div className="hero-plate"><House size={96} strokeWidth={1.3} /></div>
-            <ThaliIcon className="hero-mini-plate hero-mini-plate-orange" />
-            <ThaliIcon className="hero-mini-plate hero-mini-plate-green" />
-          </div>
-        </Col>
-        <Col xl="auto" className="hero-actions-col">
-          {tiles}
-        </Col>
-      </Row>
+    <section className="hero hero-landing" aria-labelledby="browse-title">
+      <div className="hero-intro">
+        <p className="eyebrow"><HandPlatter size={16} aria-hidden="true" /> Home cooking, shared locally</p>
+        <h1 id="browse-title" className="hero-title"><span className="hero-title-lead">Home Food</span><br /><em>From Home</em></h1>
+        <ul className="hero-highlights">
+          <li><Clock size={16} aria-hidden="true" /> Fresh dishes daily</li>
+          <li><ChefHat size={16} aria-hidden="true" /> Cooked by neighbours</li>
+        </ul>
+      </div>
+      <div className="hero-craving">
+        <CravingBox />
+      </div>
+      <div className="hero-art-wrap">
+        <div className="hero-art" aria-hidden="true">
+          <div className="hero-plate"><House size={96} strokeWidth={1.3} /></div>
+          <ThaliIcon className="hero-mini-plate hero-mini-plate-orange" />
+          <ThaliIcon className="hero-mini-plate hero-mini-plate-green" />
+        </div>
+      </div>
+      <div className="hero-actions-col">
+        {tiles}
+      </div>
     </section>
   );
 }
@@ -137,6 +183,22 @@ export default function BrowsePage({
 }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('closing');
+  // Signed out, the dish list stays hidden until "On the table today" is clicked (or the page is opened at #dishes).
+  const [showDishes, setShowDishes] = useState(() => window.location.hash === '#dishes');
+  const scrollToDishes = useRef(false);
+  const dishesVisible = Boolean(session) || showDishes;
+
+  const browseDishes = () => {
+    scrollToDishes.current = true;
+    setShowDishes(true);
+    if (dishesVisible) document.getElementById('dishes')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (!dishesVisible || !scrollToDishes.current) return;
+    scrollToDishes.current = false;
+    document.getElementById('dishes')?.scrollIntoView({ behavior: 'smooth' });
+  }, [dishesVisible]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -185,12 +247,11 @@ export default function BrowsePage({
 
   return (
     <div className="page browse" id="community">
-      <Hero session={session} dishCount={posts.length} isLoading={isLoading} onPostDish={onPostDish} />
+      <Hero session={session} dishCount={posts.length} isLoading={isLoading} onPostDish={onPostDish} onBrowse={browseDishes} />
 
-      <section id="dishes" className="dishes" aria-labelledby="dishes-title">
+      {dishesVisible && <section id="dishes" className="dishes" aria-labelledby="dishes-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow"><UtensilsCrossed size={16} aria-hidden="true" /> Fresh from neighbours’ kitchens</p>
             <h2 id="dishes-title" className="dishes-title"><span className="hero-title-lead">On the table</span> <em>today</em></h2>
             <p className="dishes-count mb-0" role="status">
               <Clock size={16} aria-hidden="true" />
@@ -254,7 +315,7 @@ export default function BrowsePage({
             ))}
           </Row>
         )}
-      </section>
+      </section>}
     </div>
   );
 }
