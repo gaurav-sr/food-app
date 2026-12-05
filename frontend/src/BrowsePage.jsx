@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { Alert, Button, Card, Col, Form, InputGroup, Placeholder, Row } from 'react-bootstrap';
 import FoodCard from './FoodCard';
-import { CravingBox, CravingResults } from './Cravings';
+import { CravingBox, CravingResults, MyRequests } from './Cravings';
 
 const sorters = {
   closing: (a, b) => Date.parse(a.orderAcceptUntil) - Date.parse(b.orderAcceptUntil),
@@ -147,6 +147,8 @@ export default function BrowsePage({
   // The latest craving search; `id` changes on every search so repeating the same words searches again.
   const [craving, setCraving] = useState(null);
   const searchCraving = (text) => setCraving((current) => ({ text, id: (current?.id ?? 0) + 1 }));
+  // Bumped after asking neighbours, so "Your requests" reloads straight away.
+  const [requestsVersion, setRequestsVersion] = useState(0);
 
   const browseDishes = () => {
     scrollToDishes.current = true;
@@ -212,7 +214,14 @@ export default function BrowsePage({
 
       {craving && <CravingResults craving={craving.text} searchId={craving.id} session={session} now={now}
         onClose={() => setCraving(null)} onBrowseAll={browseDishes}
-        onSessionExpired={onSessionExpired} onSignIn={onSignIn} onOrderPlaced={onOrderPlaced} />}
+        onSessionExpired={onSessionExpired} onSignIn={onSignIn} onOrderPlaced={onOrderPlaced}
+        onAsked={() => {
+          setCraving(null);
+          setRequestsVersion((value) => value + 1);
+          window.setTimeout(() => document.getElementById('my-requests-title')?.scrollIntoView({ behavior: 'smooth' }), 300);
+        }} />}
+
+      {session && <MyRequests session={session} version={requestsVersion} onSessionExpired={onSessionExpired} />}
 
       {dishesVisible && <section id="dishes" className="dishes" aria-labelledby="dishes-title">
         <div className="section-heading">

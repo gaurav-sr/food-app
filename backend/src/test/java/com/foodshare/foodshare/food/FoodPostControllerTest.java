@@ -50,6 +50,8 @@ class FoodPostControllerTest {
 
     @BeforeEach
     void clearDatabase() {
+        jdbcTemplate.update("DELETE FROM request_offers");
+        jdbcTemplate.update("DELETE FROM food_requests");
         jdbcTemplate.update("DELETE FROM food_orders");
         jdbcTemplate.update("DELETE FROM food_posts");
         jdbcTemplate.update("DELETE FROM users");
