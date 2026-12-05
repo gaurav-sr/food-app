@@ -42,7 +42,8 @@ public class FoodPostService {
                 cutoff,
                 price,
                 row.getString("url"),
-                FoodPostStatus.valueOf(row.getString("status")));
+                FoodPostStatus.valueOf(row.getString("status")),
+                row.getString("request_id") == null ? null : UUID.fromString(row.getString("request_id")));
     };
 
     private final JdbcTemplate jdbc;
@@ -53,7 +54,7 @@ public class FoodPostService {
 
     public List<FoodPost> findAll() {
         return jdbc.query(SELECT_POSTS + """
-                WHERE status = 'ACTIVE'
+                WHERE status = 'ACTIVE' AND request_id IS NULL
                 ORDER BY created_at DESC, id DESC
                 """, POST_ROW);
     }
@@ -67,7 +68,7 @@ public class FoodPostService {
             return List.of();
         }
         List<FoodPost> open = jdbc.query("SELECT * FROM (" + SELECT_POSTS + """
-                WHERE status = 'ACTIVE' AND order_accept_until > ?
+                WHERE status = 'ACTIVE' AND request_id IS NULL AND order_accept_until > ?
                 ) WHERE remaining_orders > 0
                 """, POST_ROW, Instant.now().toEpochMilli());
         return DishMatcher.rank(craving, open);
@@ -81,7 +82,7 @@ public class FoodPostService {
     }
 
     public FoodPost findActive(UUID id) {
-        return jdbc.query(SELECT_POSTS + "WHERE id = ? AND status = 'ACTIVE'",
+        return jdbc.query(SELECT_POSTS + "WHERE id = ? AND status = 'ACTIVE' AND request_id IS NULL",
                         POST_ROW, id.toString()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Food post not found"));
     }
@@ -105,7 +106,8 @@ public class FoodPostService {
                 Instant.ofEpochMilli(request.orderAcceptUntil().toEpochMilli()),
                 request.price().setScale(2),
                 "/api/food-posts/" + id,
-                FoodPostStatus.ACTIVE);
+                FoodPostStatus.ACTIVE,
+                null);
         jdbc.update("""
                 INSERT INTO food_posts (id, food_name, description, servings, owner_id, owner_name,
                     created_at, servings_per_order, order_accept_until, price_cents, url, status, max_orders)

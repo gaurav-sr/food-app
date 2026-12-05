@@ -46,6 +46,6 @@ class DishMatcherTest {
 
     private static FoodPost dish(String name, String description, int closesInMinutes) {
         return new FoodPost(UUID.randomUUID(), name, description, 4, 4, UUID.randomUUID(), "Cook", Instant.now(), 1,
-                Instant.now().plusSeconds(closesInMinutes * 60L), new BigDecimal("5.00"), "/x", FoodPostStatus.ACTIVE);
+                Instant.now().plusSeconds(closesInMinutes * 60L), new BigDecimal("5.00"), "/x", FoodPostStatus.ACTIVE, null);
     }
 }

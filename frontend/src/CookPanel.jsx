@@ -11,6 +11,7 @@ import { dishHue } from './FoodCard';
 import { notify } from './toast';
 import { startLiveUpdates, UpdatedAt } from './live';
 import { compactDate, fullDateTime } from './dates';
+import { CookRequests, REQUESTS_URL } from './Cravings';
 
 const ORDERS_URL = `${API_BASE_URL}/cook/orders`;
 const orderActions = {
@@ -29,6 +30,7 @@ export default function CookPanel({
 }) {
   const [posts, setPosts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [openRequests, setOpenRequests] = useState([]);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -54,13 +56,15 @@ export default function CookPanel({
       fetching = true;
       if (!background) setLoading(true);
       try {
-        const [ownedPosts, incomingOrders] = await Promise.all([
+        const [ownedPosts, incomingOrders, neighbourRequests] = await Promise.all([
           request(`${FOOD_URL}/mine`, options),
           request(ORDERS_URL, options),
+          request(`${REQUESTS_URL}/open`, options),
         ]);
         if (controller.signal.aborted) return;
         setPosts(ownedPosts);
         setOrders(incomingOrders);
+        setOpenRequests(neighbourRequests);
         setUpdatedAt(Date.now());
         setError('');
         onCookLoaded(token, ownedPosts.length > 0 || incomingOrders.length > 0);
@@ -86,7 +90,9 @@ export default function CookPanel({
     };
   }, [token, revision, reload, show, busy, onSessionExpired, onCookLoaded]);
 
-  const pendingCount = orders.filter((order) => order.status === 'PENDING').length;
+  // The menu badge counts new orders plus requests this cook hasn't offered on yet.
+  const pendingCount = orders.filter((order) => order.status === 'PENDING').length
+    + openRequests.filter((item) => !item.myOffer).length;
   useEffect(() => {
     onPendingCount?.(pendingCount);
   }, [pendingCount, onPendingCount]);
@@ -132,13 +138,15 @@ export default function CookPanel({
   const closedOrders = orders.filter((order) => !orderActions[order.status]);
   const visibleOrders = (tab === 'history' ? closedOrders : openOrders).slice().sort((first, second) =>
     Number(second.status === 'PENDING') - Number(first.status === 'PENDING'));
-  // Newest dishes first; a dish that was just posted always leads the list.
-  const sortedPosts = posts.slice().sort((first, second) =>
+  // Newest dishes first; a dish that was just posted always leads the list. Private dishes made for a
+  // neighbour's request aren't listed here (their orders still show by name under Open and History).
+  const sortedPosts = posts.filter((post) => !post.requestId).sort((first, second) =>
     Number(second.id === published?.id) - Number(first.id === published?.id)
     || Date.parse(second.createdAt ?? 0) - Date.parse(first.createdAt ?? 0));
   const postNames = new Map(posts.map((post) => [post.id, post.foodName]));
   const tabs = [
-    ['posts', 'My dishes', posts.length],
+    ['posts', 'My dishes', sortedPosts.length],
+    ['requests', 'Requests', openRequests.length],
     ['open', 'Open', openOrders.length],
     ['history', 'History', closedOrders.length],
   ];
@@ -187,9 +195,12 @@ export default function CookPanel({
       </Alert>}
       {loading && <p role="status" className="text-body-secondary">Loading your kitchen…</p>}
 
-      {tab === 'posts' ? (
+      {tab === 'requests' ? (
+        <CookRequests requests={openRequests} token={token} loading={loading} onSessionExpired={onSessionExpired}
+          onChanged={() => setReload((value) => value + 1)} />
+      ) : tab === 'posts' ? (
         <section className="dish-list" aria-label="My dishes">
-          {!loading && posts.length === 0 && (
+          {!loading && sortedPosts.length === 0 && (
             <div className="empty-state">
               <CookingPot size={32} aria-hidden="true" />
               <h2>No dishes yet</h2>

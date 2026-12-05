@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, ChefHat, Hourglass, Megaphone, Search, Send, Soup, Users, X } from 'lucide-react';
+import {
+  CalendarClock, Check, ChefHat, ClipboardList, Hourglass, Megaphone, MessageSquareText, Search, Send, Soup, Users, X,
+} from 'lucide-react';
 import { Alert, Badge, Button, Col, Form, Row } from 'react-bootstrap';
 import { API_BASE_URL, FOOD_URL, request } from './api';
 import FoodCard from './FoodCard';
@@ -276,6 +278,24 @@ export function MyRequests({ session, version, onSessionExpired }) {
     return () => { controller.abort(); stop(); };
   }, [token, version, reload, onSessionExpired]);
 
+  async function choose(item, offer) {
+    setBusyId(item.id);
+    setError('');
+    try {
+      await request(`${REQUESTS_URL}/${item.id}/offers/${offer.id}/accept`, {
+        method: 'POST', token, fallback: 'Could not choose this cook. Please try again.',
+        errors: { 409: 'This offer or request is no longer available. Refresh to see the latest.' },
+      });
+      notify(`${offer.cookName.split(' ')[0]} is cooking it! Follow it in My orders.`);
+      setReload((value) => value + 1);
+    } catch (failure) {
+      if (failure.status === 401) onSessionExpired(token);
+      else setError(failure.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function cancel(id) {
     setBusyId(id);
     setError('');
@@ -331,9 +351,21 @@ export function MyRequests({ session, version, onSessionExpired }) {
                       <span className="offer-price">{priceFormat.format(offer.price)}</span>
                       <span className="offer-ready">ready <time dateTime={offer.readyAt}>{compactDate(offer.readyAt)}</time></span>
                       {offer.note && <span className="offer-note">“{offer.note}”</span>}
+                      {item.status === 'OPEN' && offer.status === 'OFFERED' && (
+                        <Button size="sm" className="offer-choose" disabled={busyId === item.id} onClick={() => choose(item, offer)}>
+                          <Check size={15} aria-hidden="true" /> Choose
+                        </Button>
+                      )}
+                      {offer.status === 'ACCEPTED' && <span className="offer-chosen"><Check size={15} aria-hidden="true" /> Chosen</span>}
                     </li>
                   ))}
                 </ul>
+              )}
+              {item.status === 'COOK_CHOSEN' && (
+                <p className="request-chosen">
+                  <ChefHat size={16} aria-hidden="true" /> {item.offers.find((offer) => offer.status === 'ACCEPTED')?.cookName ?? 'Your cook'} is
+                  cooking it. <a href="#my-orders"><ClipboardList size={15} aria-hidden="true" /> Follow it in My orders</a>
+                </p>
               )}
               {item.status === 'OPEN' && (
                 <div className="request-actions">
@@ -346,6 +378,144 @@ export function MyRequests({ session, version, onSessionExpired }) {
           );
         })}
       </div>
+    </section>
+  );
+}
+
+// datetime-local values are in local time, without a zone: "2026-12-05T19:45".
+function toLocalInput(date) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+// A cook's offer form: total price, ready time and a note. Starts at the budget and 15 minutes before it's needed.
+function OfferForm({ item, token, onDone, onCancel, onSessionExpired }) {
+  const neededBy = new Date(item.neededBy);
+  const earliest = new Date(Date.now() + 15 * 60 * 1000);
+  const suggested = new Date(Math.max(earliest.getTime(), neededBy.getTime() - 15 * 60 * 1000));
+  const [price, setPrice] = useState(item.myOffer?.price ?? item.budget ?? '');
+  const [readyAt, setReadyAt] = useState(toLocalInput(item.myOffer ? new Date(item.myOffer.readyAt) : roundUpToQuarter(suggested)));
+  const [note, setNote] = useState(item.myOffer?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const ready = Number(price) >= 0.5 && readyAt;
+
+  async function send(event) {
+    event.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request(`${REQUESTS_URL}/${item.id}/offers`, {
+        method: 'POST', token,
+        body: { price: Number(price), readyAt: new Date(readyAt).toISOString(), note: note.trim() },
+        fallback: 'Could not send your offer. Please try again.',
+        errors: { 400: 'Check the price and make sure the ready time is in the future.', 409: 'This request is no longer taking offers.' },
+      });
+      notify(item.myOffer ? 'Offer updated' : `Offer sent to ${item.requesterName}`);
+      onDone();
+    } catch (failure) {
+      if (failure.status === 401) onSessionExpired(token);
+      else setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="offer-form" onSubmit={send}>
+      <Form.Group controlId={`offer-price-${item.id}`} className="offer-form-price">
+        <Form.Label>Your price (€, total)</Form.Label>
+        <Form.Control type="number" min="0.5" step="0.5" inputMode="decimal" required value={price}
+          onChange={(event) => setPrice(event.target.value)} />
+      </Form.Group>
+      <Form.Group controlId={`offer-ready-${item.id}`} className="offer-form-ready">
+        <Form.Label>Ready by</Form.Label>
+        <Form.Control type="datetime-local" required value={readyAt} min={toLocalInput(new Date())}
+          onChange={(event) => setReadyAt(event.target.value)} />
+      </Form.Group>
+      <Form.Group controlId={`offer-note-${item.id}`} className="offer-form-note">
+        <Form.Label>Note <span className="text-body-secondary">(optional)</span></Form.Label>
+        <Form.Control value={note} maxLength={200} placeholder="e.g. Can make it less spicy"
+          onChange={(event) => setNote(event.target.value)} />
+      </Form.Group>
+      {error && <p className="action-error mb-0" role="alert">{error}</p>}
+      <div className="offer-form-actions">
+        <Button type="submit" size="sm" disabled={busy || !ready}><Send size={15} aria-hidden="true" /> {busy ? 'Sending…' : item.myOffer ? 'Update offer' : 'Send offer'}</Button>
+        <Button size="sm" variant="outline-secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+// For cooks (kitchen "Requests" tab): what neighbours are asking for, and the cook's own offers.
+export function CookRequests({ requests, token, loading, onChanged, onSessionExpired }) {
+  const [editing, setEditing] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState('');
+
+  async function withdraw(item) {
+    setBusyId(item.id);
+    setError('');
+    try {
+      await request(`${REQUESTS_URL}/${item.id}/offers/${item.myOffer.id}/withdraw`, {
+        method: 'POST', token, fallback: 'Could not withdraw the offer.',
+        errors: { 409: 'This offer can no longer be withdrawn — it may have been chosen.' },
+      });
+      notify('Offer withdrawn');
+      onChanged();
+    } catch (failure) {
+      if (failure.status === 401) onSessionExpired(token);
+      else setError(failure.message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <section className="dish-list cook-requests" aria-label="Requests from neighbours">
+      {error && <Alert variant="warning">{error}</Alert>}
+      {!loading && requests.length === 0 && (
+        <div className="empty-state">
+          <Megaphone size={32} aria-hidden="true" />
+          <h2>No requests right now</h2>
+          <p>When a neighbour asks for something no one is cooking, it shows up here so you can offer to make it.</p>
+        </div>
+      )}
+      {requests.map((item) => (
+        <article key={item.id} className={`request-card cook-request${item.myOffer ? ' has-offer' : ''}`}>
+          <header className="request-card-head">
+            <div>
+              <h3><span className="cook-request-who">{item.requesterName} wants</span> {item.text}</h3>
+              <p className="request-meta">
+                <span><Users size={14} aria-hidden="true" /> {item.servings} {item.servings === 1 ? 'serving' : 'servings'}</span>
+                <span><CalendarClock size={14} aria-hidden="true" /> by <time dateTime={item.neededBy}
+                  title={fullDateTime(item.neededBy)}>{compactDate(item.neededBy)}</time></span>
+                {item.budget != null && <span>Budget {priceFormat.format(item.budget)}</span>}
+                <span>{item.offerCount === 0 ? 'No offers yet' : `${item.offerCount} ${item.offerCount === 1 ? 'offer' : 'offers'} so far`}</span>
+              </p>
+            </div>
+          </header>
+          {item.notes && <p className="cook-request-notes"><MessageSquareText size={15} aria-hidden="true" /> {item.notes}</p>}
+          {editing === item.id ? (
+            <OfferForm item={item} token={token} onSessionExpired={onSessionExpired}
+              onCancel={() => setEditing(null)} onDone={() => { setEditing(null); onChanged(); }} />
+          ) : item.myOffer ? (
+            <div className="cook-request-mine">
+              <span><Check size={15} aria-hidden="true" /> You offered <strong>{priceFormat.format(item.myOffer.price)}</strong>,
+                ready <time dateTime={item.myOffer.readyAt}>{compactDate(item.myOffer.readyAt)}</time>. Waiting for {item.requesterName} to choose.</span>
+              <span className="d-flex gap-2">
+                <Button size="sm" variant="outline-secondary" onClick={() => setEditing(item.id)}>Change</Button>
+                <Button size="sm" variant="outline-danger" disabled={busyId === item.id} onClick={() => withdraw(item)}>Withdraw</Button>
+              </span>
+            </div>
+          ) : (
+            <div className="request-actions">
+              <Button size="sm" onClick={() => setEditing(item.id)}><ChefHat size={15} aria-hidden="true" /> I can cook this</Button>
+            </div>
+          )}
+        </article>
+      ))}
     </section>
   );
 }

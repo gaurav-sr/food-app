@@ -34,6 +34,32 @@ class RequestController {
         return requests.findMine(requester.id());
     }
 
+    /** For cooks: open requests they could offer to make. */
+    @GetMapping("/api/requests/open")
+    List<OpenRequest> findOpen(@AuthenticationPrincipal AuthenticatedUser cook) {
+        return requests.findOpen(cook.id());
+    }
+
+    @PostMapping("/api/requests/{id}/offers")
+    @ResponseStatus(HttpStatus.CREATED)
+    RequestOffer offer(@PathVariable UUID id, @Valid @RequestBody CreateOffer offer,
+                       @AuthenticationPrincipal AuthenticatedUser cook) {
+        return requests.offer(id, cook.id(), offer);
+    }
+
+    @PostMapping("/api/requests/{id}/offers/{offerId}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void withdraw(@PathVariable UUID id, @PathVariable UUID offerId, @AuthenticationPrincipal AuthenticatedUser cook) {
+        requests.withdraw(id, offerId, cook.id());
+    }
+
+    /** The requester chooses a cook; the offer becomes an approved order. */
+    @PostMapping("/api/requests/{id}/offers/{offerId}/accept")
+    AcceptedOffer accept(@PathVariable UUID id, @PathVariable UUID offerId,
+                         @AuthenticationPrincipal AuthenticatedUser requester) {
+        return requests.accept(id, offerId, requester.id(), requester.mobileNumber());
+    }
+
     @PostMapping("/api/requests/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void cancel(@PathVariable UUID id, @AuthenticationPrincipal AuthenticatedUser requester) {

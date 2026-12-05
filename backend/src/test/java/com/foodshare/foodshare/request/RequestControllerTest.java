@@ -20,7 +20,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -118,6 +120,116 @@ class RequestControllerTest {
         cancel(id, register("Ben")).andExpect(status().isNotFound());
         cancel(id, asha).andExpect(status().isNoContent());
         cancel(id, asha).andExpect(status().isConflict());
+    }
+
+    @Test
+    void cooksOfferAndTheChosenOfferBecomesAnApprovedOrder() throws Exception {
+        String asha = register("Asha Rao");
+        String priya = register("Priya Cook");
+        String ravi = register("Ravi");
+        String requestId = ask(asha, "idli sambhar");
+        String readyAt = Instant.now().plusSeconds(1800).toString();
+
+        // Cooks see the request with the requester's first name only, never their own requests.
+        mockMvc.perform(get("/api/requests/open").header("Authorization", priya))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].requesterName").value("Asha"))
+                .andExpect(jsonPath("$[0].text").value("idli sambhar"))
+                .andExpect(jsonPath("$[0].offerCount").value(0))
+                .andExpect(jsonPath("$[0].myOffer").doesNotExist())
+                .andExpect(jsonPath("$[0].mobileNumber").doesNotExist());
+        mockMvc.perform(get("/api/requests/open").header("Authorization", asha)).andExpect(jsonPath("$", hasSize(0)));
+        offer(requestId, asha, 5, readyAt).andExpect(status().isConflict());
+
+        String priyaOffer = json(offer(requestId, priya, 9, readyAt).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OFFERED")).andReturn()).get("id").asText();
+        // Offering again updates the same offer.
+        offer(requestId, priya, 8, readyAt).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(priyaOffer)).andExpect(jsonPath("$.price").value(8));
+        String raviOffer = json(offer(requestId, ravi, 7, readyAt).andExpect(status().isCreated()).andReturn()).get("id").asText();
+        mockMvc.perform(get("/api/requests/open").header("Authorization", priya))
+                .andExpect(jsonPath("$[0].offerCount").value(2))
+                .andExpect(jsonPath("$[0].myOffer.price").value(8));
+
+        mockMvc.perform(get("/api/requests/mine").header("Authorization", asha))
+                .andExpect(jsonPath("$[0].offers", hasSize(2)))
+                .andExpect(jsonPath("$[0].offers[0].cookName").value("Ravi"))
+                .andExpect(jsonPath("$[0].offers[1].cookName").value("Priya Cook"));
+
+        // Only the requester can choose.
+        accept(requestId, priyaOffer, ravi).andExpect(status().isNotFound());
+        JsonNode accepted = json(accept(requestId, priyaOffer, asha).andExpect(status().isOk()).andReturn());
+        accept(requestId, raviOffer, asha).andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/requests/mine").header("Authorization", asha))
+                .andExpect(jsonPath("$[0].status").value("COOK_CHOSEN"))
+                .andExpect(jsonPath("$[0].offers[?(@.cookName == 'Priya Cook')].status").value("ACCEPTED"))
+                .andExpect(jsonPath("$[0].offers[?(@.cookName == 'Priya Cook')].orderId").value(accepted.get("orderId").asText()))
+                .andExpect(jsonPath("$[0].offers[?(@.cookName == 'Ravi')].status").value("DECLINED"));
+        mockMvc.perform(get("/api/requests/open").header("Authorization", ravi)).andExpect(jsonPath("$", hasSize(0)));
+
+        // It's a normal order now: approved, in the requester's orders and the cook's list, with the requester's number.
+        mockMvc.perform(get("/api/orders/mine").header("Authorization", asha))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].foodName").value("idli sambhar"))
+                .andExpect(jsonPath("$[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$[0].cookName").value("Priya Cook"))
+                .andExpect(jsonPath("$[0].totalPrice").value(8));
+        mockMvc.perform(get("/api/orders/track/{token}", accepted.get("trackingToken").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        mockMvc.perform(get("/api/cook/orders").header("Authorization", priya))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$[0].mobileNumber").isNotEmpty());
+        String orderId = accepted.get("orderId").asText();
+        mockMvc.perform(patch("/api/cook/orders/{id}/status", orderId).header("Authorization", priya)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isNoContent());
+
+        // The private dish stays off the public feed, search and shared links, and can't be ordered directly.
+        String dishId = jdbc.queryForObject("SELECT id FROM food_posts WHERE request_id = ?", String.class, requestId);
+        mockMvc.perform(get("/api/food-posts")).andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/food-posts/search").param("q", "idli")).andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/food-posts/{id}", dishId)).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/food-posts/{id}/orders", dishId).header("Authorization", ravi))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/food-posts/mine").header("Authorization", priya))
+                .andExpect(jsonPath("$[0].requestId").value(requestId));
+    }
+
+    @Test
+    void aFailedAcceptChangesNothing() throws Exception {
+        String asha = register("Asha");
+        String priya = register("Priya");
+        String requestId = ask(asha, "pasta");
+        String offerId = json(offer(requestId, priya, 6, Instant.now().plusSeconds(1800).toString())
+                .andExpect(status().isCreated()).andReturn()).get("id").asText();
+        mockMvc.perform(post("/api/requests/{id}/offers/{offerId}/withdraw", requestId, offerId).header("Authorization", priya))
+                .andExpect(status().isNoContent());
+
+        accept(requestId, offerId, asha).andExpect(status().isConflict());
+        mockMvc.perform(get("/api/requests/mine").header("Authorization", asha))
+                .andExpect(jsonPath("$[0].status").value("OPEN"))
+                .andExpect(jsonPath("$[0].offers", hasSize(0)));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM food_orders", Integer.class));
+
+        // A withdrawn offer can be made again, and a cancelled request takes no more offers.
+        offer(requestId, priya, 6, Instant.now().plusSeconds(1800).toString()).andExpect(status().isCreated());
+        cancel(requestId, asha).andExpect(status().isNoContent());
+        offer(requestId, priya, 6, Instant.now().plusSeconds(1800).toString()).andExpect(status().isConflict());
+        mockMvc.perform(get("/api/requests/mine").header("Authorization", asha))
+                .andExpect(jsonPath("$[0].offers[0].status").value("DECLINED"));
+    }
+
+    private ResultActions offer(String requestId, String cook, double price, String readyAt) throws Exception {
+        return mockMvc.perform(post("/api/requests/{id}/offers", requestId).header("Authorization", cook)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("price", price, "readyAt", readyAt, "note", "Fresh"))));
+    }
+
+    private ResultActions accept(String requestId, String offerId, String token) throws Exception {
+        return mockMvc.perform(post("/api/requests/{id}/offers/{offerId}/accept", requestId, offerId)
+                .header("Authorization", token));
     }
 
     private String ask(String token, String text) throws Exception {

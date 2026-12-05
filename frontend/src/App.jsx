@@ -6,6 +6,7 @@ import { API_BASE_URL, FOOD_URL, request } from './api';
 import CookPanel from './CookPanel';
 import BrowsePage from './BrowsePage';
 import OrderReceipts from './OrderReceipts';
+import { MyRequests } from './Cravings';
 import OtpSignIn from './OtpSignIn';
 import Profile from './Profile';
 import { notify, Toaster } from './toast';
@@ -320,7 +321,7 @@ function App() {
   const ordersLink = linkedToken ? `${window.location.pathname}#my-orders` : '#my-orders';
   const isHome = view === 'browse';
   const kitchenLabel = pendingOrders > 0
-    ? `My kitchen, ${pendingOrders} new ${pendingOrders === 1 ? 'order' : 'orders'}` : undefined;
+    ? `My kitchen, ${pendingOrders} new ${pendingOrders === 1 ? 'order or request' : 'orders and requests'}` : undefined;
   const newOrdersBadge = pendingOrders > 0
     ? <span className="nav-badge" aria-hidden="true">{pendingOrders > 99 ? '99+' : pendingOrders}</span> : null;
 
@@ -428,7 +429,9 @@ function App() {
       {view === 'orders' && <OrderReceipts key={`orders:${session?.user.id ?? 'guest'}`}
         accountToken={linkedToken && !newReceipt ? null : session?.token} trackingToken={linkedToken}
         onSessionExpired={onSessionExpired} onSignIn={signInWhileBrowsing}
-        browseLink={browseLink} justPlaced={Boolean(newReceipt)} />}
+        browseLink={browseLink} justPlaced={Boolean(newReceipt)}>
+        {session && !linkedToken && <MyRequests session={session} onSessionExpired={onSessionExpired} />}
+      </OrderReceipts>}
 
 
       {authReady && session && <CookPanel key={`kitchen:${session.user.id}`} token={session.token} revision={revision}

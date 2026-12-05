@@ -17,6 +17,8 @@ public record FoodPost(
         Instant orderAcceptUntil,
         BigDecimal price,
         String url,
-        FoodPostStatus status
+        FoodPostStatus status,
+        // Set when this is the private dish behind an accepted craving request; such dishes stay off the feed.
+        UUID requestId
 ) {
 }

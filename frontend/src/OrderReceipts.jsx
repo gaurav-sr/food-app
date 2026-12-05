@@ -21,7 +21,10 @@ const REFRESH_MS = 15000;
  * Shows the signed-in customer's orders, or a single order opened from a tracking link.
  * Signed-out visitors without a tracking link are asked to sign in.
  */
-export default function OrderReceipts({ accountToken, trackingToken, onSessionExpired, onSignIn, browseLink, justPlaced }) {
+// `children` (the signed-in person's craving requests) show under the heading, above their orders.
+export default function OrderReceipts({
+  accountToken, trackingToken, onSessionExpired, onSignIn, browseLink, justPlaced, children,
+}) {
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -87,6 +90,8 @@ export default function OrderReceipts({ accountToken, trackingToken, onSessionEx
         </div>
         {source && <UpdatedAt time={updatedAt} />}
       </header>
+
+      {children}
 
       {(counts.active > 0 || counts.ready > 0) && (
         <ul className="orders-summary" aria-label="Order summary">
