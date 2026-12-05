@@ -50,6 +50,8 @@ class FoodPostControllerTest {
 
     @BeforeEach
     void clearDatabase() {
+        jdbcTemplate.update("DELETE FROM request_offers");
+        jdbcTemplate.update("DELETE FROM food_requests");
         jdbcTemplate.update("DELETE FROM food_orders");
         jdbcTemplate.update("DELETE FROM food_posts");
         jdbcTemplate.update("DELETE FROM users");
@@ -397,6 +399,38 @@ class FoodPostControllerTest {
 
     private static String nextMobile() {
         return Long.toString(NEXT_MOBILE.getAndIncrement());
+    }
+
+    @Test
+    void searchFindsOpenDishesMatchingAPlainEnglishCraving() throws Exception {
+        String cook = register("Cook");
+        publishDish(cook, "Dal rice", "Yellow dal with jeera rice", Instant.now().plusSeconds(3600));
+        publishDish(cook, "Dal and phulka", "", Instant.now().plusSeconds(1800));
+        publishDish(cook, "Penne pasta", "", Instant.now().plusSeconds(3600));
+        String hidden = publishDish(cook, "Dal fry", "", Instant.now().plusSeconds(3600)).get("url").asText();
+        changePostStatus(hidden, cook, "INACTIVE").andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/food-posts/search").param("q", "I want daal chawal"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].post.foodName").value("Dal rice"))
+                .andExpect(jsonPath("$[0].matched[0]").value("dal"))
+                .andExpect(jsonPath("$[0].matched[1]").value("rice"))
+                .andExpect(jsonPath("$[1].post.foodName").value("Dal and phulka"));
+        mockMvc.perform(get("/api/food-posts/search").param("q", "idli sambar"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(get("/api/food-posts/search").param("q", "I want something"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    private JsonNode publishDish(String cook, String name, String description, Instant cutoff) throws Exception {
+        return json(mockMvc.perform(post("/api/food-posts")
+                        .header("Authorization", cook)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("foodName", name, "description", description,
+                                "servingsPerOrder", 1, "maxOrders", 4, "orderAcceptUntil", cutoff.toString(), "price", 6))))
+                .andExpect(status().isCreated())
+                .andReturn());
     }
 
     private JsonNode publishFood(String cook, Instant cutoff) throws Exception {

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Plus, Search, Send, Soup, Sparkles, UtensilsCrossed, X,
+  ArrowRight, ChefHat, Clock, CookingPot, HandPlatter, House, Plus, Search, Soup, UtensilsCrossed, X,
 } from 'lucide-react';
 import { Alert, Button, Card, Col, Form, InputGroup, Placeholder, Row } from 'react-bootstrap';
 import FoodCard from './FoodCard';
-import { notify } from './toast';
+import { CravingBox, CravingResults, MyRequests } from './Cravings';
 
 const sorters = {
   closing: (a, b) => Date.parse(a.orderAcceptUntil) - Date.parse(b.orderAcceptUntil),
@@ -90,51 +90,7 @@ function ActionTiles({ session, dishCount, isLoading, onPostDish, onBrowse }) {
   );
 }
 
-const cravingIdeas = ['Rajma chawal', 'Fresh rotis', 'Biryani', 'Something sweet'];
-
-// "What are you craving?" — lets a visitor say what food they'd like. UI only for now: nothing is saved yet.
-function CravingBox() {
-  const [craving, setCraving] = useState('');
-  const [sent, setSent] = useState('');
-
-  function submit(event) {
-    event.preventDefault();
-    const text = craving.trim();
-    if (!text) return;
-    setSent(text);
-    notify('Thanks — neighbours who cook will see what you’re craving');
-  }
-
-  if (sent) {
-    return (
-      <div className="craving craving-sent" role="status">
-        <Sparkles size={18} aria-hidden="true" />
-        <p className="mb-0">Got it — you’re craving <strong>{sent}</strong>. We’ll let neighbours who cook know.</p>
-        <button type="button" className="craving-change" onClick={() => { setCraving(sent); setSent(''); }}>Change</button>
-      </div>
-    );
-  }
-
-  return (
-    <form className="craving" onSubmit={submit}>
-      <label htmlFor="craving-input" className="craving-label">What are you craving today?</label>
-      <div className="craving-field">
-        <input id="craving-input" type="text" value={craving} maxLength={120} autoComplete="off"
-          placeholder="e.g. home-style dal, fresh rotis…" onChange={(event) => setCraving(event.target.value)} />
-        <button type="submit" className="craving-send" disabled={!craving.trim()} aria-label="Tell neighbours">
-          <Send size={17} aria-hidden="true" /><span className="craving-send-text">Ask</span>
-        </button>
-      </div>
-      <div className="craving-ideas" aria-label="Ideas">
-        {cravingIdeas.map((idea) => (
-          <button type="button" key={idea} onClick={() => setCraving(idea)}>{idea}</button>
-        ))}
-      </div>
-    </form>
-  );
-}
-
-function Hero({ session, dishCount, isLoading, onPostDish, onBrowse }) {
+function Hero({ session, dishCount, isLoading, onPostDish, onBrowse, onCraving }) {
   const tiles = <ActionTiles session={session} dishCount={dishCount} isLoading={isLoading} onPostDish={onPostDish} onBrowse={onBrowse} />;
   if (session) {
     // Signed in: one clear action. The dish list is right below, so no "Browse dishes" tile.
@@ -148,6 +104,7 @@ function Hero({ session, dishCount, isLoading, onPostDish, onBrowse }) {
             : 'Nothing is open for orders right now — share something you’re cooking.'}</p>}
         </div>
         <Button className="hero-post" onClick={onPostDish}><Plus size={18} aria-hidden="true" /> Post a dish</Button>
+        <div className="hero-greeting-craving"><CravingBox onSearch={onCraving} /></div>
       </section>
     );
   }
@@ -162,7 +119,7 @@ function Hero({ session, dishCount, isLoading, onPostDish, onBrowse }) {
         </ul>
       </div>
       <div className="hero-craving">
-        <CravingBox />
+        <CravingBox onSearch={onCraving} />
       </div>
       <div className="hero-art-wrap">
         <div className="hero-art" aria-hidden="true">
@@ -187,6 +144,11 @@ export default function BrowsePage({
   const [showDishes, setShowDishes] = useState(() => window.location.hash === '#dishes');
   const scrollToDishes = useRef(false);
   const dishesVisible = Boolean(session) || showDishes;
+  // The latest craving search; `id` changes on every search so repeating the same words searches again.
+  const [craving, setCraving] = useState(null);
+  const searchCraving = (text) => setCraving((current) => ({ text, id: (current?.id ?? 0) + 1 }));
+  // Bumped after asking neighbours, so "Your requests" reloads straight away.
+  const [requestsVersion, setRequestsVersion] = useState(0);
 
   const browseDishes = () => {
     scrollToDishes.current = true;
@@ -247,7 +209,19 @@ export default function BrowsePage({
 
   return (
     <div className="page browse" id="community">
-      <Hero session={session} dishCount={posts.length} isLoading={isLoading} onPostDish={onPostDish} onBrowse={browseDishes} />
+      <Hero session={session} dishCount={posts.length} isLoading={isLoading} onPostDish={onPostDish} onBrowse={browseDishes}
+        onCraving={searchCraving} />
+
+      {craving && <CravingResults craving={craving.text} searchId={craving.id} session={session} now={now}
+        onClose={() => setCraving(null)} onBrowseAll={browseDishes}
+        onSessionExpired={onSessionExpired} onSignIn={onSignIn} onOrderPlaced={onOrderPlaced}
+        onAsked={() => {
+          setCraving(null);
+          setRequestsVersion((value) => value + 1);
+          window.setTimeout(() => document.getElementById('my-requests-title')?.scrollIntoView({ behavior: 'smooth' }), 300);
+        }} />}
+
+      {session && <MyRequests session={session} version={requestsVersion} onSessionExpired={onSessionExpired} />}
 
       {dishesVisible && <section id="dishes" className="dishes" aria-labelledby="dishes-title">
         <div className="section-heading">

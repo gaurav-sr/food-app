@@ -45,6 +45,10 @@ class FoodPostMigration {
                         WHERE servings_per_order IS NOT NULL
                         """);
             }
+            if (!columns.contains("request_id")) {
+                // Set on the private dish created when a neighbour accepts a cook's offer; kept off the public feed.
+                jdbc.execute("ALTER TABLE food_posts ADD COLUMN request_id TEXT");
+            }
         });
     }
 }

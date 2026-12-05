@@ -66,7 +66,7 @@ class OrderService {
                     mobile_number, order_count, tracking_token)
                 SELECT ?, post.id, ?, 'PENDING', ?, ?, ?, ?
                 FROM food_posts post
-                WHERE post.id = ? AND post.status = 'ACTIVE'
+                WHERE post.id = ? AND post.status = 'ACTIVE' AND post.request_id IS NULL
                     AND (? IS NULL OR post.owner_id <> ?)
                     AND post.order_accept_until > ?
                     AND COALESCE((
@@ -82,7 +82,7 @@ class OrderService {
                 order.createdAt().toEpochMilli(), customer, mobileNumber, orderCount, orderCount);
         if (inserted == 0) {
             if (!Boolean.TRUE.equals(jdbc.queryForObject("""
-                    SELECT EXISTS (SELECT 1 FROM food_posts WHERE id = ? AND status = 'ACTIVE')
+                    SELECT EXISTS (SELECT 1 FROM food_posts WHERE id = ? AND status = 'ACTIVE' AND request_id IS NULL)
                     """, Boolean.class, foodId.toString()))) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Food post not found");
             }
