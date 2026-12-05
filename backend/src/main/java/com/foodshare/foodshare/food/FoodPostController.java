@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +30,12 @@ public class FoodPostController {
     @GetMapping
     public List<FoodPost> findAll() {
         return foodPostService.findAll();
+    }
+
+    /** Dishes open for orders that match a plain-English craving, e.g. {@code ?q=I want daal chawal}. */
+    @GetMapping("/search")
+    public List<DishMatch> search(@RequestParam(name = "q", defaultValue = "") String craving) {
+        return foodPostService.search(craving.length() > 200 ? craving.substring(0, 200) : craving);
     }
 
     @GetMapping("/{id}")

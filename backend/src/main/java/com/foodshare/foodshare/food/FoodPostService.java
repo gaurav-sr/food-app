@@ -58,6 +58,21 @@ public class FoodPostService {
                 """, POST_ROW);
     }
 
+    /**
+     * Dishes open for orders right now that match a plain-English craving ("I want dal rice"),
+     * best match first, then closing soonest.
+     */
+    public List<DishMatch> search(String craving) {
+        if (DishMatcher.terms(craving).isEmpty()) {
+            return List.of();
+        }
+        List<FoodPost> open = jdbc.query("SELECT * FROM (" + SELECT_POSTS + """
+                WHERE status = 'ACTIVE' AND order_accept_until > ?
+                ) WHERE remaining_orders > 0
+                """, POST_ROW, Instant.now().toEpochMilli());
+        return DishMatcher.rank(craving, open);
+    }
+
     public List<FoodPost> findOwned(UUID ownerId) {
         return jdbc.query(SELECT_POSTS + """
                 WHERE owner_id = ? AND status <> 'DELETED'
