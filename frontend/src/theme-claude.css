@@ -328,3 +328,65 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ready); box-shadow: 0 0 0 3px #5a9a6a26; }
 .live-status.is-stale .live-dot { background: var(--honey); box-shadow: 0 0 0 3px #d9a44126; }
 @media (prefers-reduced-motion: reduce) { .sidebar, .sidebar:not(.is-open), .sidebar.is-open { transition: none; } }
+
+/* ---------- "On the table today": same look as the "Home Food From Home" hero ---------- */
+.dishes .section-heading, .dishes-empty { --primary: #2f6fbf; }
+.dishes .section-heading .eyebrow { color: var(--primary); font-size: .8rem; }
+.dishes .section-heading h2.dishes-title {
+  font-family: var(--display-font); font-weight: 600; line-height: 1.05; letter-spacing: -.03em;
+  font-variation-settings: "SOFT" 100, "WONK" 1; font-optical-sizing: auto;
+  font-size: clamp(1.6rem, 4.2vw, 2.5rem); margin-bottom: 8px;
+}
+.dishes-title em, .dishes-empty h2 em { font-style: italic; font-weight: 300; color: var(--primary); }
+.dishes-count { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; font-weight: 600; color: var(--muted); }
+.dishes-count svg { color: var(--primary); }
+
+.browse .empty-state.dishes-empty {
+  gap: 14px; border-color: #dfe7f1;
+  background: radial-gradient(circle at 18% 12%, #ffe6d0, transparent 45%),
+    radial-gradient(circle at 85% 90%, #dcf2e3, transparent 50%), #f3f7fc;
+}
+.dishes-empty-art { position: relative; width: 170px; aspect-ratio: 1; display: grid; place-items: center; margin-bottom: 4px; }
+.dishes-empty-art .hero-plate { color: var(--primary); }
+.dishes-empty-art .hero-mini-plate { width: 52px; height: 52px; }
+.dishes-empty-art .hero-mini-plate-orange { top: 0; left: 0; }
+.dishes-empty-art .hero-mini-plate-green { bottom: 0; right: 0; }
+.dishes-empty h2 {
+  font-family: var(--display-font); font-weight: 600; letter-spacing: -.02em;
+  font-variation-settings: "SOFT" 100, "WONK" 1; font-size: clamp(1.35rem, 3vw, 1.7rem); margin: 0;
+}
+.dishes-empty p { max-width: 44ch; margin: 0; }
+.dishes-empty .btn { border-radius: 999px; padding-inline: 18px; }
+.dishes-empty .btn-primary {
+  --bs-btn-hover-bg: #275d9f; --bs-btn-hover-border-color: #275d9f;
+  --bs-btn-active-bg: #275d9f; --bs-btn-active-border-color: #275d9f; --bs-btn-focus-shadow-rgb: 47, 111, 191;
+}
+.dishes-empty .btn-outline-secondary {
+  --bs-btn-border-color: #c3d4ea; --bs-btn-bg: #ffffffb3;
+  --bs-btn-hover-bg: #e8f0fa; --bs-btn-hover-border-color: #c3d4ea;
+  --bs-btn-active-bg: #e8f0fa; --bs-btn-active-border-color: #c3d4ea;
+}
+
+/* ---------- Hero action tiles ("Love to cook?", "On the table today"): same type as "Home Food From Home" ---------- */
+.hero .action-text strong {
+  font-family: var(--display-font); font-weight: 600; font-size: clamp(1.5rem, 3vw, 1.9rem); line-height: 1.1; letter-spacing: -.03em;
+  font-variation-settings: "SOFT" 100, "WONK" 1; color: var(--text);
+}
+.hero .action-text strong .tile-lead {
+  font-size: 1.12em; line-height: inherit;
+  font-family: "Bricolage Grotesque Variable", system-ui, sans-serif; font-weight: 250; letter-spacing: -.025em;
+  font-variation-settings: "opsz" 96; color: #e8792b;
+}
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .hero .action-text strong .tile-lead { background: linear-gradient(100deg, #f29a4f, #dc6a1c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+}
+.hero .action-text strong em { font-style: italic; font-weight: 300; color: var(--primary); }
+.hero .action-text > span { font-size: .9rem; font-weight: 600; color: var(--muted); }
+.hero .action-post .action-icon { background: #fde6d2; color: #dc6a1c; }
+.hero .action-browse .action-icon { background: var(--primary); color: #fff; }
+.hero .action-arrow { color: var(--primary); }
+.hero .action-tile:hover .action-text strong { text-decoration: none; }
+.hero .action-tile:hover em { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+
+/* A little more room between "Home Food" and "From Home". */
+.hero h1.hero-title { line-height: 1.2; }
